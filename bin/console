@@ -105,6 +105,23 @@ try {
             $out("Superadministrador creado (#$id). Al entrar se le pedirá activar la verificación en dos pasos.");
             break;
 
+        case 'superadmin:invite':
+            // Para hostings sin terminal: crea la cuenta con una contraseña aleatoria que nadie conoce
+            // y envía un enlace para que la persona defina la suya (vigencia: security.password_reset_minutes).
+            [$email, $name] = [strtolower($args[0] ?? ''), $args[1] ?? 'Superadministrador'];
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $out('Uso: php bin/console superadmin:invite correo@dominio.com "Nombre"');
+                exit(1);
+            }
+            if (!$db()->value('SELECT id FROM users WHERE email = ?', [$email])) {
+                $id = $db()->insert('users', ['name' => $name, 'email' => $email, 'password' => Auth::hashPassword(bin2hex(random_bytes(24))),
+                    'is_superadmin' => 1, 'status' => 'active', 'created_at' => Database::now(), 'updated_at' => Database::now()]);
+                $app->audit()->log('saas.superadmin_created', 'user', $id, null, ['email' => $email, 'via' => 'invite'], origin: 'console');
+            }
+            $app->make(\App\Domain\Identity\AccountService::class)->sendResetLink($email);
+            $out("Invitación enviada a $email. El enlace para crear la contraseña vence en " . $app->config('security.password_reset_minutes') . ' minutos.');
+            break;
+
         case 'schedule:run':
             // Lo llama el cron de cPanel cada minuto.
             foreach ($tasks as $name => [$every, $fn]) {
@@ -147,7 +164,8 @@ try {
   migrate:fresh           Borra y recrea la base (no en producción)
   seed                    Catálogo de permisos y planes SaaS (idempotente)
   seed:demo               Datos de prueba (no en producción)
-  superadmin:create       Crea un superadministrador
+  superadmin:create       Crea un superadministrador (pide contraseña)
+  superadmin:invite       Crea un superadministrador y le envía enlace para su contraseña
   schedule:run            Tareas programadas (cron cada minuto)
   queue:work [seg]        Procesa la cola
   subscriptions:expire    Vencimientos de suscripciones SaaS

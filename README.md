@@ -87,7 +87,8 @@ TEST_DB_DATABASE=gymcontrol_test TEST_DB_USERNAME=usuario TEST_DB_PASSWORD=clave
 | `migrate` | Aplica migraciones pendientes |
 | `seed` | Permisos y planes base (idempotente) |
 | `seed:demo` | Datos de prueba (no en producción) |
-| `superadmin:create correo "Nombre"` | Crea un superadministrador |
+| `superadmin:create correo "Nombre"` | Crea un superadministrador (pide la contraseña en la terminal) |
+| `superadmin:invite correo "Nombre"` | Igual, pero envía por correo un enlace para crear la contraseña (hosting sin terminal) |
 | `schedule:run` | Tareas programadas (cron) |
 | `subscriptions:expire` | Procesa vencimientos SaaS manualmente |
 | `audit:verify` | Verifica que la bitácora no fue alterada |
