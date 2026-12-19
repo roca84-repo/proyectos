@@ -1,0 +1,275 @@
+# GYM CONTROL — Modelo entidad-relación y diccionario de datos
+
+## 1. Modelo de Fase 1 (implementado)
+
+```mermaid
+erDiagram
+  organizations ||--o{ branches : tiene
+  organizations ||--o{ users : emplea
+  organizations ||--o{ roles : define
+  organizations ||--o{ saas_subscriptions : contrata
+  organizations ||--o{ organization_feature_overrides : excepciones
+  organizations ||--o{ support_tickets : abre
+  organizations |o--o| saas_subscriptions : "suscripción vigente"
+  saas_plans ||--o{ saas_plan_features : incluye
+  saas_plans ||--o{ saas_subscriptions : "se contrata como"
+  saas_subscriptions ||--o{ saas_subscription_events : historial
+  roles }o--o{ permissions : "permission_role"
+  users }o--o{ roles : "role_user"
+  users }o--o{ branches : "branch_user"
+  branches }o--o| users : responsable
+  support_tickets ||--o{ support_ticket_messages : conversación
+  users ||--o{ audit_logs : genera
+  users ||--o{ login_attempts : intentos
+
+  organizations {
+    bigint id PK
+    string name "nombre comercial"
+    string legal_name "razón social, opcional"
+    string rfc "opcional"
+    string timezone
+    char currency
+    string status "active|suspended|cancelled"
+    bigint current_subscription_id FK
+    json settings
+  }
+  branches {
+    bigint id PK
+    bigint organization_id FK
+    string name
+    string status "active|inactive"
+    bigint manager_user_id FK
+    json opening_hours
+    json settings
+  }
+  users {
+    bigint id PK
+    bigint organization_id FK "NULL = superadmin"
+    string email UK
+    string password
+    bool is_superadmin
+    string status "active|disabled"
+    text mfa_secret "cifrado"
+    timestamp mfa_enabled_at
+    int failed_login_count
+    timestamp locked_until
+  }
+  roles {
+    bigint id PK
+    bigint organization_id FK
+    string key
+    string name
+    bool is_system
+    bool is_locked
+  }
+  permissions {
+    bigint id PK
+    string key UK "modulo.accion"
+    string module
+    string action
+  }
+  saas_plans {
+    bigint id PK
+    string key UK
+    string name
+    decimal price_monthly
+    decimal price_yearly
+    int trial_days
+    bool is_active
+  }
+  saas_plan_features {
+    bigint id PK
+    bigint saas_plan_id FK
+    string feature_key
+    string value
+  }
+  saas_subscriptions {
+    bigint id PK
+    bigint organization_id FK
+    bigint saas_plan_id FK
+    string billing_cycle "monthly|yearly"
+    string status "trial|active|past_due|suspended|cancelled|expired"
+    decimal price "precio pactado, congelado"
+    date starts_on
+    date ends_on
+    date trial_ends_on
+  }
+  saas_subscription_events {
+    bigint id PK
+    bigint saas_subscription_id FK
+    string type
+    string from_status
+    string to_status
+    json data
+    bigint user_id FK
+  }
+  support_tickets {
+    bigint id PK
+    bigint organization_id FK
+    string folio UK
+    string type "ticket|incidencia"
+    string priority "baja|media|alta|critica"
+    string status "abierto|en_proceso|esperando_cliente|resuelto|cerrado"
+    bigint assigned_to FK
+  }
+  audit_logs {
+    bigint id PK
+    bigint organization_id
+    bigint branch_id
+    bigint user_id
+    string action
+    string entity_type
+    string entity_id
+    json old_values
+    json new_values
+    string origin
+    char hash "SHA-256 encadenado"
+  }
+```
+
+### Integridad entre empresas en la base de datos
+
+`branches`, `users` y `roles` tienen un índice único `(organization_id, id)`. Las tablas que los relacionan referencian **ambas columnas**:
+
+```
+branch_user (organization_id, branch_id) → branches (organization_id, id)
+branch_user (organization_id, user_id)   → users    (organization_id, id)
+role_user   (organization_id, role_id)   → roles    (organization_id, id)
+role_user   (organization_id, user_id)   → users    (organization_id, id)
+branches    (organization_id, manager_user_id) → users (organization_id, id)
+```
+
+Con esto MySQL rechaza, por sí mismo, asignar un usuario de la empresa A a una sucursal o rol de la empresa B. Todas las tablas de fases siguientes seguirán el mismo patrón.
+
+## 2. Diccionario de datos — Fase 1
+
+### organizations — empresas cliente del SaaS
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | No | Identificador |
+| name | VARCHAR(150) | No | Nombre comercial |
+| legal_name | VARCHAR(200) | Sí | Razón social |
+| rfc | VARCHAR(13) | Sí | RFC (12 o 13 caracteres, validado por formato) |
+| business_type | VARCHAR(20) | No | `gym`, `studio`, `crossfit` |
+| logo_path | VARCHAR(255) | Sí | Ruta en disco privado |
+| email, phone | VARCHAR | Sí | Contacto |
+| street, city, state, postal_code | VARCHAR | Sí | Dirección |
+| country | CHAR(2) | No | `MX` por defecto |
+| timezone | VARCHAR(64) | No | `America/Mexico_City` por defecto |
+| currency | CHAR(3) | No | `MXN` por defecto |
+| status | VARCHAR(20) | No | `active`, `suspended`, `cancelled` |
+| current_subscription_id | BIGINT | Sí | Suscripción SaaS vigente |
+| settings | JSON | Sí | Configuración general |
+| created_at, updated_at | TIMESTAMP | | |
+
+### branches — sucursales
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| id | BIGINT | No | |
+| organization_id | BIGINT | No | Empresa dueña |
+| name | VARCHAR(120) | No | Único dentro de la empresa |
+| street, city, state, postal_code | VARCHAR | Sí | Dirección |
+| phone | VARCHAR(20) | Sí | |
+| manager_user_id | BIGINT | Sí | Responsable (usuario de la misma empresa) |
+| opening_hours | JSON | Sí | `{"mon":[["06:00","22:00"]], ...}` |
+| status | VARCHAR(20) | No | `active`, `inactive` |
+| settings | JSON | Sí | Configuración operativa |
+| deleted_at | TIMESTAMP | Sí | Baja lógica |
+
+### users — personal y superadministradores
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| organization_id | BIGINT | Sí | NULL solo para superadministradores |
+| name | VARCHAR(150) | No | |
+| email | VARCHAR(190) | No | Único global |
+| password | VARCHAR(255) | No | Hash bcrypt |
+| is_superadmin | BOOLEAN | No | Acceso al panel SaaS |
+| status | VARCHAR(20) | No | `active`, `disabled` |
+| mfa_secret | TEXT | Sí | Secreto TOTP cifrado con la llave de la app |
+| mfa_recovery_codes | TEXT | Sí | Hashes de códigos de recuperación, cifrados |
+| mfa_enabled_at | TIMESTAMP | Sí | |
+| failed_login_count | INT | No | Fallos consecutivos |
+| locked_until | TIMESTAMP | Sí | Bloqueo temporal |
+| last_login_at, last_login_ip | | Sí | |
+| password_changed_at | TIMESTAMP | Sí | |
+
+### roles, permissions, permission_role, role_user, branch_user
+| Tabla | Campos clave | Notas |
+|---|---|---|
+| roles | organization_id, key, name, description, is_system, is_locked | `is_locked` = Propietario (no editable) |
+| permissions | key (`modulo.accion`), module, action, description | Catálogo global sembrado desde `config/permissions.php` |
+| permission_role | role_id, permission_id | |
+| role_user | organization_id, role_id, user_id | FKs compuestas |
+| branch_user | organization_id, branch_id, user_id | FKs compuestas |
+
+### saas_plans / saas_plan_features / organization_feature_overrides
+| Campo | Descripción |
+|---|---|
+| saas_plans.key | Identificador (`basico`, `profesional`, `empresarial`, `corporativo`) |
+| price_monthly, price_yearly | DECIMAL(12,2) en MXN |
+| trial_days | Días de prueba |
+| is_active / is_public | Contratable / visible |
+| saas_plan_features.feature_key | Clave del catálogo `config/saas_features.php` |
+| saas_plan_features.value | Número (`-1` = ilimitado) o `1`/`0` |
+| organization_feature_overrides | Excepción por empresa, con motivo y autor |
+
+### saas_subscriptions / saas_subscription_events
+| Campo | Descripción |
+|---|---|
+| billing_cycle | `monthly`, `yearly` |
+| status | `trial`, `active`, `past_due`, `suspended`, `cancelled`, `expired` |
+| price | Precio pactado al contratar; un cambio de precio del plan no lo altera |
+| starts_on / ends_on / trial_ends_on | Vigencia |
+| previous_subscription_id | Periodo anterior (renovación o cambio de plan) |
+| events.type | `created`, `renewed`, `plan_changed`, `suspended`, `reactivated`, `cancelled`, `expired` |
+
+### support_tickets / support_ticket_messages
+Folio `TCK-000001`, tipo (ticket/incidencia), prioridad, estado, responsable (superadmin), creador, historial de mensajes con notas internas.
+
+### audit_logs
+Solo inserción. `hash = SHA256(prev_hash || datos canónicos)`. Origen: `web`, `api`, `cron`, `saas`, `console`.
+
+### login_attempts
+Correo, IP, usuario si existe, éxito, motivo (`bad_password`, `locked`, `disabled`, `mfa_failed`), fecha.
+
+## 3. Modelo global (fases 2–6, vista de alto nivel)
+
+```mermaid
+erDiagram
+  organizations ||--o{ members : registra
+  branches ||--o{ members : "sucursal base"
+  members ||--o{ member_memberships : contrata
+  membership_plans ||--o{ member_memberships : "se vende como"
+  membership_plans ||--o{ membership_plan_branches : "válido en"
+  member_memberships ||--o{ membership_periods : "vigencias (históricas)"
+  member_memberships ||--o{ membership_freezes : congelamientos
+  members ||--o{ receivables : "cuentas por cobrar"
+  receivables ||--o{ payment_applications : "se liquida con"
+  payments ||--o{ payment_applications : aplica
+  payments ||--o| payment_reversals : "reverso autorizado"
+  cash_sessions ||--o{ payments : recibe
+  cash_sessions ||--o{ cash_movements : movimientos
+  cash_registers ||--o{ cash_sessions : turnos
+  members ||--o{ access_tokens : "QR dinámicos"
+  members ||--o{ access_events : "intentos de acceso"
+  activities ||--o{ class_schedules : "horario recurrente"
+  class_schedules ||--o{ class_sessions : genera
+  class_sessions ||--o{ reservations : cupo
+  reservations ||--o| attendances : asistencia
+  attendances ||--o| session_consumptions : "consumo de sesión"
+  products ||--o{ stock_movements : kardex
+  sales ||--o{ sale_items : contiene
+  sales ||--o{ stock_movements : descuenta
+  members ||--o{ loyalty_ledger : puntos
+  members ||--o{ followup_tasks : recuperación
+  members ||--o{ message_logs : WhatsApp
+  competitions ||--o{ competition_entries : inscripciones
+  competition_wods ||--o{ competition_scores : resultados
+```
+
+Principios que se aplicarán en esas fases:
+- **Membresía, pago y derecho de acceso son cosas distintas:** `member_memberships.status`, `receivables.balance` y la evaluación de acceso se calculan por separado.
+- **Precios congelados:** cada venta copia el precio y las condiciones del plan al momento de la operación.
+- **Vigencias históricas:** cada renovación, congelamiento o cambio crea un nuevo `membership_period`; nunca se edita uno anterior.
+- **Pagos:** folio por empresa, `idempotency_key` única por empresa, sin borrado, reverso con autorización.
+- **Cupos:** reserva con `SELECT … FOR UPDATE` sobre la sesión de clase dentro de una transacción.

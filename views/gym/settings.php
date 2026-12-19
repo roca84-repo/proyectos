@@ -1,0 +1,41 @@
+<?php
+App\Core\View::extend('layouts/app', ['title' => 'Configuración', 'breadcrumbs' => [['Configuración', null]]]);
+$tz = DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, 'MX');
+$edit = can('settings.update');
+?>
+<div class="page-header"><h1 class="page-title">Configuración de la empresa</h1></div>
+<div class="grid gap-6 lg:grid-cols-3">
+  <form method="post" action="<?= e(url('/app/settings')) ?>" class="card space-y-4 lg:col-span-2" data-loading>
+    <?= csrf_field() ?>
+    <fieldset class="grid gap-4 sm:grid-cols-2" <?= $edit ? '' : 'disabled' ?>>
+      <?= ui_field('name', 'Nombre comercial', $org['name'], ['required' => true]) ?>
+      <?= ui_select('business_type', 'Tipo de negocio', app()->config('labels.business_type'), $org['business_type'], ['required' => true]) ?>
+      <?= ui_field('legal_name', 'Razón social', $org['legal_name'], ['help' => 'Opcional']) ?>
+      <?= ui_field('rfc', 'RFC', $org['rfc'], ['maxlength' => 13, 'help' => 'Opcional']) ?>
+      <?= ui_field('email', 'Correo de contacto', $org['email'], ['type' => 'email']) ?>
+      <?= ui_field('phone', 'Teléfono', $org['phone'], ['type' => 'tel', 'inputmode' => 'numeric']) ?>
+      <?= ui_field('street', 'Calle y número', $org['street'], ['wrap' => 'sm:col-span-2']) ?>
+      <?= ui_field('city', 'Ciudad', $org['city']) ?>
+      <?= ui_field('state', 'Estado', $org['state']) ?>
+      <?= ui_field('postal_code', 'Código postal', $org['postal_code'], ['inputmode' => 'numeric', 'maxlength' => 5]) ?>
+      <?= ui_select('timezone', 'Zona horaria', array_combine($tz, $tz), $org['timezone'], ['required' => true]) ?>
+      <div><span class="label">Moneda</span><p class="py-2 text-sm"><?= e($org['currency']) ?> <span class="text-slate-500">(la define el administrador del servicio)</span></p></div>
+    </fieldset>
+    <?php if ($edit): ?><button class="btn btn-primary" type="submit">Guardar cambios</button><?php endif ?>
+  </form>
+  <section class="card">
+    <h2 class="card-title">Logotipo</h2>
+    <div class="mt-4 grid h-32 place-items-center rounded-lg bg-slate-50 ring-1 ring-slate-200">
+      <?php if ($org['logo_path']): ?><img src="<?= e(url('/app/settings/logo')) ?>" alt="Logotipo actual" class="max-h-28 max-w-full object-contain">
+      <?php else: ?><span class="text-sm text-slate-400">Sin logotipo</span><?php endif ?>
+    </div>
+    <?php if ($edit): ?>
+    <form method="post" action="<?= e(url('/app/settings/logo')) ?>" enctype="multipart/form-data" class="mt-4 space-y-3" data-loading>
+      <?= csrf_field() ?>
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-800">
+      <p class="help">PNG, JPG o WEBP, máximo <?= (int) app()->config('uploads.logo_max_kb') ?> KB.</p>
+      <button class="btn btn-secondary w-full" type="submit">Subir logotipo</button>
+    </form>
+    <?php endif ?>
+  </section>
+</div>

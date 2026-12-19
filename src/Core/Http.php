@@ -1,0 +1,113 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+final class Request
+{
+    public array $attributes = [];
+
+    public function __construct(
+        public readonly string $method,
+        public readonly string $path,
+        public readonly array $query = [],
+        public readonly array $body = [],
+        public readonly array $server = [],
+        public readonly array $files = [],
+    ) {
+    }
+
+    public static function fromGlobals(): self
+    {
+        $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+        if ($base !== '' && str_starts_with($path, $base)) {
+            $path = substr($path, strlen($base)) ?: '/';
+        }
+        $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+        if ($method === 'POST' && isset($_POST['_method'])) {
+            $method = strtoupper((string) $_POST['_method']);
+        }
+        return new self($method, '/' . trim($path, '/'), $_GET, $_POST, $_SERVER, $_FILES);
+    }
+
+    public function input(string $key, mixed $default = null): mixed
+    {
+        $v = $this->body[$key] ?? $this->query[$key] ?? $default;
+        return is_string($v) ? trim($v) : $v;
+    }
+
+    public function all(): array
+    {
+        return array_map(fn ($v) => is_string($v) ? trim($v) : $v, array_merge($this->query, $this->body));
+    }
+
+    public function ip(): string
+    {
+        return (string) ($this->server['REMOTE_ADDR'] ?? '0.0.0.0');
+    }
+
+    public function userAgent(): string
+    {
+        return substr((string) ($this->server['HTTP_USER_AGENT'] ?? ''), 0, 255);
+    }
+
+    public function isSecure(): bool
+    {
+        return ($this->server['HTTPS'] ?? '') === 'on'
+            || ($this->server['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    }
+}
+
+final class Response
+{
+    public function __construct(
+        public string $body = '',
+        public int $status = 200,
+        public array $headers = [],
+    ) {
+    }
+
+    public static function redirect(string $to, int $status = 302): self
+    {
+        return new self('', $status, ['Location' => url($to)]);
+    }
+
+    public static function json(mixed $data, int $status = 200): self
+    {
+        return new self(json_encode($data, JSON_UNESCAPED_UNICODE), $status, ['Content-Type' => 'application/json; charset=utf-8']);
+    }
+
+    public function send(): void
+    {
+        http_response_code($this->status);
+        $defaults = [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'X-Frame-Options' => 'DENY',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+            'Permissions-Policy' => 'camera=(self), geolocation=()',
+            'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+        ];
+        foreach ($this->headers + $defaults as $k => $v) {
+            header("$k: $v");
+        }
+        echo $this->body;
+    }
+}
+
+final class HttpException extends \RuntimeException
+{
+    public function __construct(public readonly int $status, string $message = '')
+    {
+        parent::__construct($message, $status);
+    }
+}
+
+final class ValidationException extends \RuntimeException
+{
+    public function __construct(public readonly array $errors, public readonly array $old = [])
+    {
+        parent::__construct('Datos inválidos');
+    }
+}

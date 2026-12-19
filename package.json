@@ -1,0 +1,19 @@
+{
+  "name": "gym-control-assets",
+  "private": true,
+  "description": "Solo para compilar CSS/JS en desarrollo. El servidor no necesita Node.",
+  "scripts": {
+    "build:css": "tailwindcss -i resources/css/app.css -o public/assets/app.css --minify",
+    "build:js": "esbuild resources/js/app.js --bundle --minify --format=iife --outfile=public/assets/app.js",
+    "vendor": "cp node_modules/alpinejs/dist/cdn.min.js public/assets/vendor/alpine.min.js",
+    "build": "npm run build:css && npm run build:js && npm run vendor"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0",
+    "esbuild": "^0.24.0",
+    "alpinejs": "^3.14.0",
+    "chart.js": "^4.4.0",
+    "qrcode-generator": "^1.4.4"
+  }
+}

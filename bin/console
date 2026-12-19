@@ -1,0 +1,160 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+use App\Console\Seeder;
+use App\Core\Database;
+use App\Core\Migrator;
+use App\Core\Queue;
+use App\Domain\Audit\AuditLogger;
+use App\Domain\Identity\Auth;
+use App\Domain\Saas\SubscriptionService;
+use App\Domain\Tenancy\OrganizationService;
+
+$base = dirname(__DIR__);
+require $base . '/src/bootstrap.php';
+$app = gym_bootstrap($base);
+
+$cmd = $argv[1] ?? 'help';
+$args = array_slice($argv, 2);
+$out = fn (string $m) => fwrite(STDOUT, $m . PHP_EOL);
+$db = fn (): Database => $app->make(Database::class);
+
+$tasks = [
+    // tarea => [cada cuántos segundos, callable]
+    'queue' => [60, fn () => $app->make(Queue::class)->work(50)],
+    'subscriptions' => [86400, fn () => $app->make(SubscriptionService::class)->processExpirations()],
+    'cleanup' => [86400, function () use ($db) {
+        $d = $db();
+        $d->query('DELETE FROM sessions WHERE last_activity < ?', [time() - (int) app()->config('session.lifetime') * 60]);
+        $d->query('DELETE FROM rate_limits WHERE reset_at < ?', [time()]);
+        $d->query('DELETE FROM password_reset_tokens WHERE expires_at < ?', [Database::now()]);
+        $d->query('DELETE FROM login_attempts WHERE created_at < ?', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+    }],
+    'audit' => [86400, function () use ($app) {
+        $r = $app->make(AuditLogger::class)->verify();
+        if (!$r['ok']) {
+            $app->log("ALERTA: la bitácora de auditoría está alterada en el registro {$r['broken_at']}");
+        }
+    }],
+];
+$app->bind(Queue::class, fn ($a) => new Queue($a->make(Database::class)));
+
+try {
+    switch ($cmd) {
+        case 'key:generate':
+            $env = $base . '/.env';
+            $key = 'base64:' . base64_encode(random_bytes(32));
+            if (!is_file($env)) {
+                copy($base . '/.env.example', $env);
+            }
+            $content = file_get_contents($env);
+            if (preg_match('/^APP_KEY=.+$/m', $content) && !in_array('--force', $args, true)) {
+                $out('APP_KEY ya existe. Usa --force solo si nunca has cifrado datos (se perderían los secretos MFA).');
+                exit(1);
+            }
+            file_put_contents($env, preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $key, $content));
+            $out('APP_KEY generada.');
+            break;
+
+        case 'migrate':
+            foreach ((new Migrator($db(), $base . '/database/migrations'))->migrate() as $m) {
+                $out($m);
+            }
+            break;
+
+        case 'migrate:fresh':
+            if ($app->config('env') === 'production') {
+                $out('Bloqueado en producción.');
+                exit(1);
+            }
+            foreach ((new Migrator($db(), $base . '/database/migrations'))->fresh() as $m) {
+                $out($m);
+            }
+            break;
+
+        case 'seed':
+            foreach ((new Seeder($db(), $base))->run() as $m) {
+                $out($m);
+            }
+            break;
+
+        case 'seed:demo':
+            if ($app->config('env') === 'production') {
+                $out('Los datos de prueba no se cargan en producción.');
+                exit(1);
+            }
+            require $base . '/database/demo.php';
+            break;
+
+        case 'superadmin:create':
+            [$email, $name] = [$args[0] ?? '', $args[1] ?? 'Superadministrador'];
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $out('Uso: php bin/console superadmin:create correo@dominio.com "Nombre"');
+                exit(1);
+            }
+            fwrite(STDOUT, 'Contraseña (mín. 10, letras y números): ');
+            $pass = trim((string) fgets(STDIN));
+            if (strlen($pass) < 10 || !preg_match('/[A-Za-z]/', $pass) || !preg_match('/\d/', $pass)) {
+                $out('Contraseña débil.');
+                exit(1);
+            }
+            $id = $db()->insert('users', ['name' => $name, 'email' => strtolower($email), 'password' => Auth::hashPassword($pass),
+                'is_superadmin' => 1, 'status' => 'active', 'created_at' => Database::now(), 'updated_at' => Database::now()]);
+            $app->audit()->log('saas.superadmin_created', 'user', $id, null, ['email' => $email], origin: 'console');
+            $out("Superadministrador creado (#$id). Al entrar se le pedirá activar la verificación en dos pasos.");
+            break;
+
+        case 'schedule:run':
+            // Lo llama el cron de cPanel cada minuto.
+            foreach ($tasks as $name => [$every, $fn]) {
+                $last = $db()->value('SELECT UNIX_TIMESTAMP(last_run_at) FROM scheduled_runs WHERE task = ?', [$name]);
+                if ($last !== null && time() - (int) $last < $every - 5) {
+                    continue;
+                }
+                $db()->query('REPLACE INTO scheduled_runs (task, last_run_at) VALUES (?, ?)', [$name, Database::now()]);
+                try {
+                    $fn();
+                } catch (Throwable $e) {
+                    $app->log($e);
+                }
+            }
+            break;
+
+        case 'queue:work':
+            $out('Procesados: ' . $app->make(Queue::class)->work((int) ($args[0] ?? 50)));
+            break;
+
+        case 'subscriptions:expire':
+            $r = $app->make(SubscriptionService::class)->processExpirations($args[0] ?? null);
+            $out("Pasaron a vencidas: {$r['past_due']} · Expiradas y suspendidas: {$r['expired']}");
+            break;
+
+        case 'audit:verify':
+            $r = $app->make(AuditLogger::class)->verify();
+            $out($r['ok'] ? "Bitácora íntegra ({$r['checked']} registros)." : "¡ALTERADA! Falla en el registro {$r['broken_at']}.");
+            exit($r['ok'] ? 0 : 2);
+
+        case 'cache:clear':
+            @unlink($base . '/storage/cache/classmap.php');
+            $out('Caché limpia.');
+            break;
+
+        default:
+            $out("GYM CONTROL · comandos:
+  key:generate            Genera APP_KEY en .env
+  migrate                 Aplica migraciones pendientes
+  migrate:fresh           Borra y recrea la base (no en producción)
+  seed                    Catálogo de permisos y planes SaaS (idempotente)
+  seed:demo               Datos de prueba (no en producción)
+  superadmin:create       Crea un superadministrador
+  schedule:run            Tareas programadas (cron cada minuto)
+  queue:work [seg]        Procesa la cola
+  subscriptions:expire    Vencimientos de suscripciones SaaS
+  audit:verify            Verifica la integridad de la bitácora
+  cache:clear             Limpia la caché de clases");
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . PHP_EOL);
+    exit(1);
+}
