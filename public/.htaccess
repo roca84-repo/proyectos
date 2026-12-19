@@ -2,6 +2,9 @@
 Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Pasa el encabezado Authorization a PHP (API con llave Bearer en PHP CGI/FPM)
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # Forzar HTTPS
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
