@@ -23,6 +23,8 @@ final class ReportService
         'expiring' => ['Vencimientos próximos', 'Membresías que vencen en el periodo.'],
         'renewals' => ['Renovaciones', 'Renovaciones registradas en el periodo.'],
         'profit' => ['Utilidad operativa estimada', 'Ingresos cobrados menos egresos, por mes.'],
+        'attendance' => ['Asistencias', 'Entradas por día y sucursal, con socios distintos y accesos rechazados.'],
+        'inactivity' => ['Socios sin asistir', 'Socios con membresía vigente que no han venido en el periodo.'],
     ];
 
     public function __construct(private TenantDb $t)
@@ -72,6 +74,8 @@ final class ReportService
             'expiring' => $this->expiring($f),
             'renewals' => $this->renewals($f),
             'profit' => $this->profit($f),
+            'attendance' => $this->attendance($f),
+            'inactivity' => $this->inactivity($f),
             default => throw new \App\Core\HttpException(404),
         };
     }
@@ -315,6 +319,79 @@ final class ReportService
     }
 
     /** Indicadores del dashboard del gimnasio. */
+    private function attendance(array $f): array
+    {
+        [$a, $b] = $this->utc($f['from'], $f['to']);
+        $p = ['a' => $a, 'b' => $b, 'off' => $this->offset()];
+        $br = $this->branchSql('e.branch_id', $f, $p);
+        $rows = $this->t->all("SELECT DATE(CONVERT_TZ(e.created_at, '+00:00', :off)) AS day, b.name AS branch,
+                SUM(e.result IN ('granted','authorized')) AS entries, COUNT(DISTINCT CASE WHEN e.result IN ('granted','authorized') THEN e.member_id END) AS members,
+                SUM(e.result = 'authorized') AS manual, SUM(e.result IN ('denied','review')) AS rejected
+            FROM access_events e JOIN branches b ON b.id = e.branch_id
+            WHERE e.organization_id = :org AND e.created_at BETWEEN :a AND :b $br GROUP BY day, b.name ORDER BY day, b.name", $p);
+        $t = ['entries' => 0, 'manual' => 0, 'rejected' => 0];
+        foreach ($rows as $r) {
+            foreach ($t as $k => $_) {
+                $t[$k] += (int) $r[$k];
+            }
+        }
+        return ['columns' => ['Día', 'Sucursal', 'Entradas', 'Socios distintos', 'Autorizadas manualmente', 'Rechazos / revisión'],
+            'rows' => array_map(fn ($r) => [local_date($r['day']), $r['branch'], (int) $r['entries'], (int) $r['members'], (int) $r['manual'], (int) $r['rejected']], $rows),
+            'totals' => ['Total', '', $t['entries'], '', $t['manual'], $t['rejected']]];
+    }
+
+    private function inactivity(array $f): array
+    {
+        [$a] = $this->utc($f['from'], $f['to']);
+        $p = ['a' => $a, 'today' => today_local()];
+        $br = $this->branchSql('m.branch_id', $f, $p);
+        $rows = $this->t->all("SELECT m.member_number, CONCAT(m.first_name, ' ', m.last_name) AS member, m.phone, m.whatsapp, b.name AS branch,
+                (SELECT MAX(e.created_at) FROM access_events e WHERE e.member_id = m.id AND e.result IN ('granted','authorized')) AS last_visit,
+                (SELECT MAX(x.ends_on) FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'active') AS ends_on
+            FROM members m JOIN branches b ON b.id = m.branch_id
+            WHERE m.organization_id = :org AND m.status = 'active' $br
+              AND EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'active' AND x.ends_on >= :today)
+              AND NOT EXISTS (SELECT 1 FROM access_events e WHERE e.member_id = m.id AND e.result IN ('granted','authorized') AND e.created_at >= :a)
+            ORDER BY last_visit IS NOT NULL, last_visit, m.member_number", $p);
+        return ['columns' => ['Socio', 'Sucursal', 'Última asistencia', 'Vigente hasta', 'Teléfono', 'WhatsApp'],
+            'rows' => array_map(fn ($r) => ['#' . $r['member_number'] . ' ' . $r['member'], $r['branch'], $r['last_visit'] ? local_dt($r['last_visit']) : 'Nunca',
+                local_date($r['ends_on']), $r['phone'], $r['whatsapp']], $rows),
+            'totals' => [count($rows) . ' socios', '', '', '', '', '']];
+    }
+
+    /** Asistencias para el dashboard. */
+    public function attendanceDashboard(?int $branchId): array
+    {
+        $today = today_local();
+        $f = $branchId ? ['branch_id' => $branchId] : [];
+        $from = (new \DateTimeImmutable($today))->modify('-13 days')->format('Y-m-d');
+        [$a, $b] = $this->utc($from, $today);
+        $p = ['a' => $a, 'b' => $b, 'off' => $this->offset()];
+        $br = $this->branchSql('e.branch_id', $f, $p);
+        $byDay = [];
+        foreach ($this->t->all("SELECT DATE(CONVERT_TZ(e.created_at, '+00:00', :off)) AS day, COUNT(*) AS n FROM access_events e
+            WHERE e.organization_id = :org AND e.result IN ('granted','authorized') AND e.created_at BETWEEN :a AND :b $br GROUP BY day", $p) as $r) {
+            $byDay[$r['day']] = (int) $r['n'];
+        }
+        $days = [];
+        for ($d = new \DateTimeImmutable($from); $d->format('Y-m-d') <= $today; $d = $d->modify('+1 day')) {
+            $days[] = ['label' => $d->format('d/m'), 'value' => $byDay[$d->format('Y-m-d')] ?? 0];
+        }
+        [$ta, $tb] = $this->utc($today, $today);
+        $pT = ['a' => $ta, 'b' => $tb];
+        $brT = $this->branchSql('e.branch_id', $f, $pT);
+        $todayRow = $this->t->one("SELECT SUM(e.result IN ('granted','authorized')) AS entries, COUNT(DISTINCT CASE WHEN e.result IN ('granted','authorized') THEN e.member_id END) AS members,
+            SUM(e.result IN ('denied','review')) AS rejected FROM access_events e WHERE e.organization_id = :org AND e.created_at BETWEEN :a AND :b $brT", $pT);
+        [$ia] = $this->utc((new \DateTimeImmutable($today))->modify('-14 days')->format('Y-m-d'), $today);
+        $pI = ['a' => $ia, 'today' => $today];
+        $brI = $this->branchSql('m.branch_id', $f, $pI);
+        $inactive = (int) $this->t->value("SELECT COUNT(*) FROM members m WHERE m.organization_id = :org AND m.status = 'active' $brI
+            AND EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'active' AND x.ends_on >= :today)
+            AND NOT EXISTS (SELECT 1 FROM access_events e WHERE e.member_id = m.id AND e.result IN ('granted','authorized') AND e.created_at >= :a)", $pI);
+        return ['today' => (int) ($todayRow['entries'] ?? 0), 'today_members' => (int) ($todayRow['members'] ?? 0),
+            'today_rejected' => (int) ($todayRow['rejected'] ?? 0), 'inactive_14' => $inactive, 'by_day' => $days];
+    }
+
     public function dashboard(?int $branchId): array
     {
         $today = today_local();

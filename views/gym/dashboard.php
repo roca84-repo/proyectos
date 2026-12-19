@@ -37,7 +37,22 @@ $catalog = app()->config('saas.features');
   <a href="<?= e(url('/app/receivables')) ?>" class="stat"><p class="stat-label">Cartera vencida</p><p class="stat-value <?= $k['overdue'] > 0 ? 'text-red-600' : '' ?>"><?= e(money($k['overdue'])) ?></p><p class="stat-foot">Saldos con fecha vencida</p></a>
   <?php endif ?>
 </div>
+<?php if ($att): ?>
+<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <a href="<?= e(url('/app/attendance')) ?>" class="stat"><p class="stat-label">Asistencias de hoy</p><p class="stat-value"><?= number_format($att['today']) ?></p><p class="stat-foot"><?= (int) $att['today_members'] ?> socios distintos</p></a>
+  <a href="<?= e(url('/app/attendance?result=rejected')) ?>" class="stat"><p class="stat-label">Accesos rechazados hoy</p><p class="stat-value <?= $att['today_rejected'] ? 'text-amber-600' : '' ?>"><?= number_format($att['today_rejected']) ?></p><p class="stat-foot">Incluye los que requieren revisión</p></a>
+  <a href="<?= e(url('/app/reports/view?r=inactivity&from=' . (new DateTimeImmutable(today_local()))->modify('-14 days')->format('Y-m-d') . '&to=' . today_local())) ?>" class="stat"><p class="stat-label">Sin asistir 14 días</p><p class="stat-value"><?= number_format($att['inactive_14']) ?></p><p class="stat-foot">Socios vigentes en riesgo de abandono</p></a>
+  <a href="<?= e(url('/app/reception')) ?>" class="stat"><p class="stat-label">Recepción</p><p class="stat-value text-base"><?= icon('qr', 'inline h-6 w-6') ?> Abrir lector</p><p class="stat-foot">Escanear QR o buscar socio</p></a>
+</div>
+<?php endif ?>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
+  <?php if ($att): ?>
+  <section class="card lg:col-span-3"><h2 class="card-title">Asistencias de los últimos 14 días</h2>
+    <div class="mt-4 h-52"><canvas data-chart="bar" data-source="chart-attendance" aria-label="Gráfica de asistencias por día"></canvas></div>
+    <script type="application/json" id="chart-attendance"><?= json_encode(['labels' => array_column($att['by_day'], 'label'),
+        'datasets' => [['label' => 'Entradas', 'data' => array_column($att['by_day'], 'value'), 'color' => '#16a34a']]], JSON_HEX_TAG) ?></script>
+  </section>
+  <?php endif ?>
   <?php if (can('payments.view')): ?>
   <section class="card lg:col-span-2"><h2 class="card-title">Ingresos cobrados por mes</h2>
     <div class="mt-4 h-60"><canvas data-chart="bar" data-source="chart-income" aria-label="Gráfica de ingresos por mes"></canvas></div>
@@ -61,7 +76,6 @@ $catalog = app()->config('saas.features');
   </section>
   <section class="card"><h2 class="card-title">Próximos módulos</h2>
     <ul class="mt-3 space-y-2 text-sm">
-      <li class="roadmap"><span>Acceso QR, recepción y asistencias</span><?= ui_badge('Fase 3', 'gray') ?></li>
       <li class="roadmap"><span>Clases, reservaciones y portal del socio</span><?= ui_badge('Fase 4', 'gray') ?></li>
       <li class="roadmap"><span>Punto de venta, inventario y WhatsApp</span><?= ui_badge('Fase 5', 'gray') ?></li>
     </ul>

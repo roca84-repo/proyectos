@@ -22,12 +22,26 @@ abstract class GymController extends Controller
         return $this->service(StaffService::class);
     }
 
+    protected function allowedBranches(): array
+    {
+        return array_values(array_filter($this->staff()->branches(), fn ($b) => tenant()->canUseBranch((int) $b['id'])));
+    }
+
     protected function t(): TenantDb
     {
         return $this->service(TenantDb::class);
     }
 
-    /** Respuesta CSV con BOM (abre bien en Excel con acentos). */
+    /** Exportación en Excel nativo (.xlsx). */
+    protected function sheet(string $filename, array $header, array $rows): Response
+    {
+        return new Response(\App\Support\Xlsx::build($header, $rows, preg_replace('/[-_]\d{4}-\d{2}-\d{2}$/', '', pathinfo($filename, PATHINFO_FILENAME))), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** Respuesta CSV con BOM (plantilla de importación). */
     protected function csv(string $filename, array $header, array $rows): Response
     {
         $fh = fopen('php://temp', 'w+');
@@ -64,6 +78,7 @@ final class DashboardController extends GymController
             'locked' => (int) $this->t()->value('SELECT COUNT(*) FROM users WHERE organization_id = :org AND locked_until > UTC_TIMESTAMP()'),
             'withoutMfa' => (int) $this->t()->value("SELECT COUNT(*) FROM users WHERE organization_id = :org AND status = 'active' AND mfa_enabled_at IS NULL"),
             'kpi' => $this->service(\App\Domain\Reports\ReportService::class)->dashboard($r->input('all') ? null : tenant()->branchId()),
+            'att' => can('access.view') ? $this->service(\App\Domain\Reports\ReportService::class)->attendanceDashboard($r->input('all') ? null : tenant()->branchId()) : null,
             'allBranches' => (bool) $r->input('all'),
         ]);
     }
@@ -195,7 +210,7 @@ final class UserController extends GymController
         $rows = array_map(fn ($u) => [$u['name'], $u['email'], $u['phone'], label('user_status', $u['status']), $u['roles'], $u['branches'],
             $u['mfa_enabled_at'] ? 'Sí' : 'No', local_dt($u['last_login_at'])], $this->staff()->users());
         app()->audit()->log('users.exported', 'user', null, null, ['rows' => count($rows)]);
-        return $this->csv('usuarios-' . today_local() . '.csv', ['Nombre', 'Correo', 'Teléfono', 'Estado', 'Roles', 'Sucursales', 'MFA', 'Último acceso'], $rows);
+        return $this->sheet('usuarios-' . today_local() . '.xlsx', ['Nombre', 'Correo', 'Teléfono', 'Estado', 'Roles', 'Sucursales', 'MFA', 'Último acceso'], $rows);
     }
 
     public function create(Request $r): Response
@@ -338,10 +353,12 @@ final class SettingsController extends GymController
             'phone' => 'nullable|phone', 'street' => 'nullable|max:200', 'city' => 'nullable|max:100', 'state' => 'nullable|max:100',
             'postal_code' => 'nullable|postal', 'timezone' => 'required|in:' . implode(',', \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, 'MX')),
             'business_type' => 'required|in:gym,studio,crossfit', 'duplicate_rules' => 'nullable|array',
+            'duplicate_entry_minutes' => 'nullable|int|min:0|max:240',
         ]);
         $settings = json_decode((string) (db()->value('SELECT settings FROM organizations WHERE id = ?', [tenant()->id()]) ?? '{}'), true) ?: [];
         $settings['duplicate_rules'] = array_values(array_intersect($d['duplicate_rules'], ['phone', 'email', 'name_birth']));
-        unset($d['duplicate_rules']);
+        $settings['duplicate_entry_minutes'] = $d['duplicate_entry_minutes'] ?? 10;
+        unset($d['duplicate_rules'], $d['duplicate_entry_minutes']);
         $d['settings'] = json_encode($settings);
         $this->service(OrganizationService::class)->update(tenant()->id(), $d);
         flash('success', 'Datos de la empresa actualizados.');
@@ -468,7 +485,7 @@ final class AuditController extends GymController
         $rows = array_map(fn ($a) => [local_dt($a['created_at'], 'd/m/Y H:i:s'), $a['user_name'], $a['branch_name'], $a['action'],
             $a['entity_type'], $a['entity_id'], $a['old_values'], $a['new_values'], $a['ip'], $a['origin']], $this->query($r, 10000));
         app()->audit()->log('audit.exported', null, null, null, ['rows' => count($rows)]);
-        return $this->csv('auditoria-' . today_local() . '.csv', ['Fecha', 'Usuario', 'Sucursal', 'Acción', 'Entidad', 'ID', 'Antes', 'Después', 'IP', 'Origen'], $rows);
+        return $this->sheet('auditoria-' . today_local() . '.xlsx', ['Fecha', 'Usuario', 'Sucursal', 'Acción', 'Entidad', 'ID', 'Antes', 'Después', 'IP', 'Origen'], $rows);
     }
 }
 

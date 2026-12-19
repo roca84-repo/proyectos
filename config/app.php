@@ -54,6 +54,7 @@ return [
         'tenant' => App\Http\Middleware\ResolveTenant::class,
         'superadmin' => App\Http\Middleware\SuperAdmin::class,
         'can' => App\Http\Middleware\Authorize::class,
+        'api' => App\Http\Middleware\ApiAuth::class,
     ],
 
     'labels' => [
@@ -77,6 +78,8 @@ return [
         'period_type' => ['initial' => 'Venta', 'renewal' => 'Renovación', 'early_renewal' => 'Renovación anticipada', 'plan_change' => 'Cambio de plan',
             'freeze_extension' => 'Extensión por congelamiento', 'reactivation' => 'Reactivación'],
         'cash_movement' => ['opening' => 'Fondo inicial', 'payment' => 'Cobro', 'reversal' => 'Reverso', 'income' => 'Entrada', 'expense' => 'Egreso', 'withdrawal' => 'Retiro'],
+        'access_result' => ['granted' => 'Autorizado', 'authorized' => 'Autorizado manualmente', 'duplicate' => 'Entrada repetida', 'review' => 'Requiere revisión', 'denied' => 'Rechazado'],
+        'access_method' => ['qr' => 'QR', 'manual' => 'Recepción', 'api' => 'Dispositivo'],
         'weekday' => ['mon' => 'Lunes', 'tue' => 'Martes', 'wed' => 'Miércoles', 'thu' => 'Jueves', 'fri' => 'Viernes', 'sat' => 'Sábado', 'sun' => 'Domingo'],
     ],
 ];

@@ -45,6 +45,12 @@ final class TenantDb
         return $this->db->value($sql, $this->params($sql, $params));
     }
 
+    /** UPDATE/INSERT … SELECT con filtro :org obligatorio. */
+    public function query(string $sql, array $params = []): \PDOStatement
+    {
+        return $this->db->query($sql, $this->params($sql, $params));
+    }
+
     public function find(string $table, int $id): ?array
     {
         return $this->db->one('SELECT * FROM ' . Database::ident($table) . ' WHERE id = :id AND organization_id = :org',

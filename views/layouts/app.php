@@ -21,7 +21,9 @@ $nav = $isSaas ? [
 ] : [
     ['/app', 'Dashboard', 'home', can('dashboard.view')],
     ['—', 'Operación', '', true],
+    ['/app/reception', 'Recepción', 'qr', can('access.view')],
     ['/app/members', 'Socios', 'users', can('members.view')],
+    ['/app/attendance', 'Asistencias', 'door', can('access.view')],
     ['/app/payments/create', 'Cobrar', 'card', can('payments.create')],
     ['/app/payments', 'Pagos', 'list', can('payments.view')],
     ['/app/receivables', 'Cartera', 'chart', can('payments.view')],

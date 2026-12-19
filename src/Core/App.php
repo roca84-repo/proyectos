@@ -95,16 +95,24 @@ final class App
             );
             $response = $pipeline($req);
         } catch (ValidationException $e) {
+            if (str_starts_with($req->path, '/api/')) {
+                $response = Response::json(['error' => 'datos_invalidos', 'fields' => $e->errors], 422);
+                goto done;
+            }
             $session->flash('errors', $e->errors);
             $session->flash('old', $e->old);
             $response = back($req->path);
         } catch (\DomainException $e) {
+            if (str_starts_with($req->path, '/api/')) {
+                $response = Response::json(['error' => 'regla_de_negocio', 'message' => $e->getMessage()], 409);
+                goto done;
+            }
             // Regla de negocio violada (límite de plan, último propietario, etc.): se informa y se regresa.
             $session->flash('status', ['type' => 'error', 'message' => $e->getMessage()]);
             $session->flash('old', array_diff_key($req->body, array_flip(['password', 'password_confirmation', '_token'])));
             $response = back($req->path);
         } catch (HttpException $e) {
-            if ($e->status === 422 && $req->method === 'POST') {
+            if ($e->status === 422 && $req->method === 'POST' && !str_starts_with($req->path, '/api/')) {
                 $session->flash('status', ['type' => 'error', 'message' => $e->getMessage()]);
                 $response = back($req->path);
             } else {
@@ -114,7 +122,13 @@ final class App
             $this->log($e);
             $response = $this->errorResponse(500, $this->config('debug') ? $e::class . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() : '');
         }
+        done:
         $auth = $this->make(Auth::class);
+        if (str_starts_with($req->path, '/api/') || str_starts_with($req->path, '/credencial')) {
+            // La API y la credencial pública no usan sesión ni cookies.
+            unset($response->headers['X-Session-Id']);
+            return $response;
+        }
         if (!($req->attributes['session_revoked'] ?? false)) {
             $session->save($req, $auth->id());
         }
@@ -127,6 +141,10 @@ final class App
 
     private function errorResponse(int $status, string $message): Response
     {
+        if ($this->request && str_starts_with($this->request->path, '/api/')) {
+            $codes = [401 => 'no_autenticado', 403 => 'sin_permiso', 404 => 'no_encontrado', 405 => 'metodo_no_permitido', 422 => 'datos_invalidos', 429 => 'demasiadas_solicitudes', 500 => 'error_interno'];
+            return Response::json(['error' => $codes[$status] ?? 'error', 'message' => $message ?: ($codes[$status] ?? 'error')], $status);
+        }
         $titles = [403 => 'No tienes permiso para esta acción', 404 => 'No encontrado', 405 => 'Método no permitido',
             419 => 'La página expiró, vuelve a intentarlo', 429 => 'Demasiados intentos', 500 => 'Ocurrió un error inesperado'];
         return new Response(View::render('errors/error', [

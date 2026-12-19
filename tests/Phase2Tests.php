@@ -360,7 +360,7 @@ final class Phase2PagesTest extends Phase2Case
             $this->assertTrue(!preg_match('/(Warning|Notice|Deprecated|Fatal error):/', $r->body), "Sin avisos de PHP en $p");
         }
         $csv = $a->get('/app/reports/export?r=income&from=2025-01-01&to=2026-12-31');
-        $this->assertTrue(str_contains($csv->headers['Content-Type'] ?? '', 'text/csv'), 'Exportación de reporte');
+        $this->assertTrue(str_contains($csv->headers['Content-Type'] ?? '', 'spreadsheetml') && str_starts_with($csv->body, 'PK'), 'Exportación de reporte en Excel');
         $recep = $this->as('recep@a.test');
         $this->assertStatus(403, $recep->get('/app/reports'), 'Recepcionista sin reportes');
         $this->assertStatus(403, $recep->get('/app/expenses'), 'Recepcionista sin egresos');

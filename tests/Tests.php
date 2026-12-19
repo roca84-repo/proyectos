@@ -594,7 +594,7 @@ final class PagesTest extends TestCase
             $this->assertTrue(!str_contains($r->body, 'Warning:') && !str_contains($r->body, 'Notice:') && !str_contains($r->body, 'Deprecated:'), "Sin avisos de PHP en $p");
         }
         $csv = $c->get('/app/users/export');
-        $this->assertTrue(str_contains($csv->headers['Content-Type'] ?? '', 'text/csv') && str_contains($csv->body, 'owner@a.test'), 'Exportación CSV');
+        $this->assertTrue(str_contains($csv->headers['Content-Type'] ?? '', 'spreadsheetml') && str_starts_with($csv->body, 'PK'), 'Exportación CSV');
     }
 
     public function testSaasPagesRender(): void

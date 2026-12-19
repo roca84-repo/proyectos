@@ -25,10 +25,15 @@ final class Request
             $path = substr($path, strlen($base)) ?: '/';
         }
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-        if ($method === 'POST' && isset($_POST['_method'])) {
+        $body = $_POST;
+        if (str_contains((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
+            $json = json_decode((string) file_get_contents('php://input', false, null, 0, 65536), true);
+            $body = is_array($json) ? $json : [];
+        }
+        if ($method === 'POST' && isset($_POST['_method']) && is_string($_POST['_method'])) {
             $method = strtoupper((string) $_POST['_method']);
         }
-        return new self($method, '/' . trim($path, '/'), $_GET, $_POST, $_SERVER, $_FILES);
+        return new self($method, '/' . trim($path, '/'), $_GET, $body, $_SERVER, $_FILES);
     }
 
     public function input(string $key, mixed $default = null): mixed
@@ -50,6 +55,16 @@ final class Request
     public function userAgent(): string
     {
         return substr((string) ($this->server['HTTP_USER_AGENT'] ?? ''), 0, 255);
+    }
+
+    public function bearerToken(): ?string
+    {
+        $h = (string) ($this->server['HTTP_AUTHORIZATION'] ?? $this->server['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        if (preg_match('/^Bearer\s+(\S+)$/i', $h, $m)) {
+            return $m[1];
+        }
+        $k = $this->server['HTTP_X_API_KEY'] ?? null;
+        return is_string($k) && $k !== '' ? $k : null;
     }
 
     public function isSecure(): bool

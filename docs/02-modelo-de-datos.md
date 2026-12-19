@@ -276,7 +276,28 @@ erDiagram
 | cash_movements / cash_counts | Movimientos y arqueos | **Triggers:** inmutables; no se insertan en cortes cerrados |
 | expense_categories / suppliers / expenses | Egresos | Cancelación con motivo; si salió de caja abierta, se devuelve con un movimiento nuevo |
 
-## 4. Modelo global (fases 3–6, vista de alto nivel)
+## 3b. Modelo de Fase 3 (implementado)
+
+```mermaid
+erDiagram
+  members ||--o{ member_access_links : "credencial digital"
+  members ||--o{ access_events : intenta
+  branches ||--o{ access_events : "ocurre en"
+  member_memberships ||--o{ access_events : "consume visita"
+  users ||--o{ access_events : registra
+  branches ||--o{ api_tokens : "dispositivo de"
+  api_tokens ||--o{ access_events : registra
+  member_access_links ||--o{ qr_token_uses : "QR usados"
+```
+
+| Tabla | Propósito | Reglas en base de datos |
+|---|---|---|
+| member_access_links | Enlace personal de la credencial (solo hash SHA-256 del secreto) | Único por hash; revocar = `revoked_at` |
+| qr_token_uses | Identificador (jti) de cada QR aceptado o rechazado por reutilización | PK en `jti`: un QR no se usa dos veces aunque lleguen dos lecturas al mismo tiempo; limpieza diaria |
+| api_tokens | Llaves de dispositivos (hash), sucursal y permisos | FK compuesta a la sucursal de la misma empresa |
+| access_events | Todos los intentos: `granted`, `authorized`, `duplicate`, `review`, `denied`; medio `qr`/`manual`/`api` | CHECK de valores; **triggers:** no se modifica ni borra. Las asistencias son `granted` + `authorized` |
+
+## 4. Modelo global (fases 4–6, vista de alto nivel)
 
 ```mermaid
 erDiagram

@@ -25,8 +25,8 @@ Escenarios del prompt cubiertos en Fase 1: **1** (dos empresas), **2** (recepcio
 Socios (expediente, fotos, documentos, duplicados, importación/exportación Excel), planes de membresía, ventas/renovaciones/congelamientos con periodos históricos, cuentas por cobrar, pagos parciales y anticipos, idempotencia, reversos autorizados, recibo PDF ("no constituye CFDI"), cajas con apertura/arqueo/cierre inmutable, egresos.
 Escenarios: 4, 5, 8, 10.
 
-## Fase 3 — Acceso QR, recepción, asistencias y dashboard
-QR dinámico firmado de corta vigencia y un solo uso, pantalla de recepción con semáforo, registro de todos los intentos, historial de asistencias, dashboard con Chart.js, API `/api/v1` con OpenAPI.
+## Fase 3 — Acceso QR, recepción, asistencias y dashboard ✅ (entregada 19/12/2026)
+QR dinámico firmado de corta vigencia y un solo uso, pantalla de recepción con semáforo, registro de todos los intentos, historial de asistencias, dashboard con Chart.js, API `/api/v1` con OpenAPI, exportación .xlsx nativa.
 Escenarios: 6, 7.
 
 ## Fase 4 — Clases, reservaciones y portal del socio

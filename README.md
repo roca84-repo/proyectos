@@ -78,7 +78,16 @@ Requieren una base vacía cuyo nombre contenga `test` (se borra y recrea en cada
 TEST_DB_DATABASE=gymcontrol_test TEST_DB_USERNAME=usuario TEST_DB_PASSWORD=clave php tests/run.php
 ```
 
-57 pruebas y 355 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, socios, membresías, pagos parciales, idempotencia, reversos, cortes de caja, egresos, reportes, auditoría y carga de todas las pantallas.
+67 pruebas y 473 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, socios, membresías, pagos parciales, idempotencia, reversos, cortes de caja, egresos, reportes, control de acceso por QR (vencido, reutilizado, alterado, de otra empresa, sucursal no autorizada), visitas, API, Excel, auditoría y carga de todas las pantallas.
+
+## API para dispositivos
+
+Documentación interactiva en `/api/docs` (especificación OpenAPI en `/api/v1/openapi`, fuente en `docs/openapi.yaml`). Las llaves se crean en *Configuración → API y dispositivos*; cada una pertenece a una sucursal y tiene permisos acotados (`access.validate`, `members.read`, `attendance.read`).
+
+```bash
+curl -X POST https://gym.rcsolucionesdigitales.com.mx/api/v1/access/validate \
+  -H "Authorization: Bearer gc_…" -H "Content-Type: application/json" -d '{"code":"GC1.…"}'
+```
 
 ## Comandos
 

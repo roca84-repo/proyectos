@@ -3,11 +3,23 @@ declare(strict_types=1);
 
 use App\Core\Router;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Api;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Gym;
 use App\Http\Controllers\Saas;
 
 return function (Router $r): void {
+    // Sin sesión ni CSRF: credencial pública del socio y API para dispositivos.
+    $r->get('/credencial', [Api\CredentialController::class, 'show']);
+    $r->get('/credencial/code', [Api\CredentialController::class, 'code']);
+    $r->get('/api/docs', [Api\ApiDocsController::class, 'ui']);
+    $r->get('/api/v1/openapi', [Api\ApiDocsController::class, 'spec']);
+    $r->group('/api/v1', [], function (Router $r) {
+        $r->post('/access/validate', [Api\AccessApiController::class, 'validateCode'], ['api:access.validate']);
+        $r->get('/members/{id}/access', [Api\AccessApiController::class, 'member'], ['api:members.read']);
+        $r->get('/attendances', [Api\AccessApiController::class, 'attendances'], ['api:attendance.read']);
+    });
+
     $r->group('', ['csrf'], function (Router $r) {
         $r->get('/', [AuthController::class, 'home']);
 
@@ -131,6 +143,21 @@ return function (Router $r): void {
             $r->get('/reports', [Gym\ReportController::class, 'index'], ['can:reports.view']);
             $r->get('/reports/view', [Gym\ReportController::class, 'show'], ['can:reports.view']);
             $r->get('/reports/export', [Gym\ReportController::class, 'export'], ['can:reports.export']);
+
+            // Fase 3: control de acceso
+            $r->get('/reception', [Gym\ReceptionController::class, 'index'], ['can:access.view']);
+            $r->post('/reception/scan', [Gym\ReceptionController::class, 'scan'], ['can:access.create']);
+            $r->get('/reception/search', [Gym\ReceptionController::class, 'search'], ['can:access.view']);
+            $r->get('/reception/members/{id}', [Gym\ReceptionController::class, 'preview'], ['can:access.view']);
+            $r->post('/reception/members/{id}/checkin', [Gym\ReceptionController::class, 'checkin'], ['can:access.create']);
+            $r->post('/reception/members/{id}/authorize', [Gym\ReceptionController::class, 'authorize'], ['can:access.authorize']);
+            $r->get('/attendance', [Gym\AttendanceController::class, 'index'], ['can:access.view']);
+            $r->get('/attendance/export', [Gym\AttendanceController::class, 'export'], ['can:reports.export']);
+            $r->post('/members/{id}/credential', [Gym\MemberCredentialController::class, 'create'], ['can:members.update']);
+            $r->post('/members/{id}/credential/revoke', [Gym\MemberCredentialController::class, 'revoke'], ['can:members.update']);
+            $r->get('/settings/api', [Gym\ApiTokenController::class, 'index'], ['can:settings.update']);
+            $r->post('/settings/api', [Gym\ApiTokenController::class, 'store'], ['can:settings.update']);
+            $r->post('/settings/api/{id}/revoke', [Gym\ApiTokenController::class, 'revoke'], ['can:settings.update']);
 
             $r->get('/settings/payment-methods', [Gym\SettingsController::class, 'methods'], ['can:settings.view']);
             $r->post('/settings/payment-methods', [Gym\SettingsController::class, 'saveMethod'], ['can:settings.update']);

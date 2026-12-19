@@ -69,6 +69,9 @@ final class MemberController extends GymController
                 WHERE a.organization_id = :org AND ((a.entity_type = 'member' AND a.entity_id = :m) OR (a.entity_type = 'member_membership' AND a.entity_id IN
                 (SELECT CAST(id AS CHAR) FROM member_memberships WHERE member_id = :m2))) ORDER BY a.id DESC LIMIT 40", ['m' => (string) $id, 'm2' => $id]) : [],
             'plans' => $ms->plans(true),
+            'credential' => $this->service(\App\Domain\Access\AccessService::class)->activeLink($id),
+            'accessEvents' => $this->t()->all('SELECT e.*, b.name AS branch_name FROM access_events e JOIN branches b ON b.id = e.branch_id
+                WHERE e.organization_id = :org AND e.member_id = :m ORDER BY e.id DESC LIMIT 30', ['m' => $id]),
             'tab' => $r->input('tab', 'resumen'),
         ]);
     }
@@ -164,7 +167,7 @@ final class MemberController extends GymController
     {
         $rep = $this->service(\App\Domain\Reports\ReportService::class)->run('members', ['branch_id' => $r->input('branch_id'), 'status' => $r->input('status')]);
         app()->audit()->log('members.exported', 'member', null, null, ['rows' => count($rep['rows'])]);
-        return $this->csv('socios-' . today_local() . '.csv', $rep['columns'], $rep['rows']);
+        return $this->sheet('socios-' . today_local() . '.xlsx', $rep['columns'], $rep['rows']);
     }
 
     private function data(Request $r): array
@@ -182,10 +185,6 @@ final class MemberController extends GymController
         return back('/app/members/create');
     }
 
-    private function allowedBranches(): array
-    {
-        return array_values(array_filter($this->staff()->branches(), fn ($b) => tenant()->canUseBranch((int) $b['id'])));
-    }
 
     protected function privateFile(?string $path, ?string $downloadName = null): Response
     {

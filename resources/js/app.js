@@ -15,6 +15,135 @@ document.addEventListener('alpine:init', () => {
     needsRef() { return !!this.methods.find((m) => m.id === this.method)?.ref; },
     fmt(v) { return mxn.format(Number(v) || 0); },
   }));
+  // Recepción: lector USB (teclado) o cámara, búsqueda manual y semáforo.
+  window.Alpine.data('reception', (cfg) => ({
+    code: '', q: '', results: [], result: null, recent: cfg.recent || [], busy: false, error: '',
+    camera: false, stream: null, detector: null, authOpen: false, reason: '', lastCode: '', lastAt: 0, clearTimer: null,
+    token() { return document.querySelector('meta[name=csrf-token]')?.content || ''; },
+    async call(url, body) {
+      this.busy = true; this.error = '';
+      try {
+        const res = await fetch(url, {
+          method: body ? 'POST' : 'GET', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.token(), Accept: 'application/json' },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { this.error = data.error === undefined ? 'No se pudo completar la operación.' : (data.message || data.error); if (res.status === 419) this.error = 'La sesión expiró: recarga la página.'; return null; }
+        return data;
+      } catch (e) { this.error = 'Sin conexión con el servidor.'; return null; } finally { this.busy = false; }
+    },
+    show(data) {
+      if (!data) return;
+      this.result = data;
+      if (data.recent) this.recent = data.recent;
+      this.beep(data.color);
+      clearTimeout(this.clearTimer);
+      this.clearTimer = setTimeout(() => { this.result = null; }, 12000);
+      this.$nextTick(() => this.$refs.code?.focus());
+    },
+    beep(color) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.frequency.value = color === 'green' ? 880 : (color === 'yellow' ? 520 : 220);
+        g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + (color === 'green' ? 0.15 : 0.4));
+      } catch (e) { /* sin audio */ }
+    },
+    async submitCode(raw) {
+      const code = (raw ?? this.code).trim();
+      this.code = '';
+      if (!code || this.busy) return;
+      // La cámara lee el mismo código varias veces por segundo: se ignora la repetición inmediata.
+      if (code === this.lastCode && Date.now() - this.lastAt < 4000) return;
+      this.lastCode = code; this.lastAt = Date.now();
+      this.show(await this.call(cfg.scanUrl, { code }));
+    },
+    async search() {
+      if (this.q.trim().length < 2) { this.results = []; return; }
+      const data = await this.call(cfg.searchUrl + '?q=' + encodeURIComponent(this.q.trim()));
+      this.results = data ? data.results : [];
+    },
+    async pick(id) {
+      this.results = []; this.q = '';
+      const data = await this.call(cfg.memberUrl.replace('{id}', id));
+      if (data) { this.result = data; clearTimeout(this.clearTimer); }
+    },
+    async checkin() {
+      if (!this.result?.member) return;
+      this.show(await this.call(cfg.memberUrl.replace('{id}', this.result.member.id) + '/checkin', {}));
+    },
+    async authorize() {
+      if (!this.result?.member) return;
+      const data = await this.call(cfg.memberUrl.replace('{id}', this.result.member.id) + '/authorize', { reason: this.reason });
+      if (data) { this.authOpen = false; this.reason = ''; this.show(data); }
+    },
+    async startCamera() {
+      this.error = '';
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      } catch (e) { this.error = 'No se pudo abrir la cámara. Revisa los permisos del navegador.'; return; }
+      this.camera = true;
+      await this.$nextTick();
+      const video = this.$refs.video;
+      video.srcObject = this.stream; await video.play();
+      if ('BarcodeDetector' in window) {
+        try { this.detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { this.detector = null; }
+      }
+      if (!this.detector && !window.jsQR) {
+        await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = cfg.jsqrUrl; s.onload = ok; s.onerror = fail; document.head.appendChild(s); }).catch(() => {});
+      }
+      const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const tick = async () => {
+        if (!this.camera) return;
+        if (video.readyState >= 2 && !this.busy) {
+          let value = null;
+          if (this.detector) {
+            const codes = await this.detector.detect(video).catch(() => []);
+            value = codes[0]?.rawValue || null;
+          } else if (window.jsQR) {
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0);
+            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            value = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })?.data || null;
+          }
+          if (value) await this.submitCode(value);
+        }
+        setTimeout(tick, 250);
+      };
+      tick();
+    },
+    stopCamera() {
+      this.camera = false;
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+    },
+    init() { this.$refs.code?.focus(); window.addEventListener('beforeunload', () => this.stopCamera()); },
+  }));
+
+  // Credencial digital del socio: QR que se renueva solo.
+  window.Alpine.data('credential', (cfg) => ({
+    svg: '', left: 0, error: '', timer: null, exp: 0,
+    async refresh() {
+      try {
+        const res = await fetch(cfg.codeUrl, { credentials: 'omit', cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) { this.error = data.error || data.message || 'No se pudo generar el código.'; this.svg = ''; return; }
+        const qr = qrcode(0, 'M'); qr.addData(data.code); qr.make();
+        this.svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+        this.exp = Date.now() + data.expires_in * 1000; this.error = '';
+      } catch (e) { this.error = 'Sin conexión. Revisa tus datos o wifi.'; }
+    },
+    init() {
+      this.refresh();
+      this.timer = setInterval(() => {
+        this.left = Math.max(0, Math.round((this.exp - Date.now()) / 1000));
+        if (this.left <= 15 && !document.hidden) { this.exp = Date.now() + 60000; this.refresh(); }
+      }, 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
+    },
+  }));
+
   window.Alpine.data('layout', () => ({
     mobileOpen: false,
     collapsed: (() => { try { return localStorage.getItem('gc.sidebar') === '1'; } catch (e) { return false; } })(),

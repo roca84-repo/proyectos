@@ -131,3 +131,40 @@ final class Authorize
         return $next($r);
     }
 }
+
+/**
+ * Autenticación de la API: "Authorization: Bearer gc_…".
+ * La empresa y la sucursal salen de la llave, nunca de la petición. Uso: 'api:access.validate'.
+ */
+final class ApiAuth
+{
+    public function handle(Request $r, callable $next, ?string $ability): Response
+    {
+        $limiter = app()->make(\App\Core\RateLimiter::class);
+        $ipKey = 'api-ip:' . $r->ip();
+        if ($limiter->tooManyAttempts($ipKey, 120)) {
+            throw new HttpException(429, 'Demasiadas solicitudes. Intenta en un minuto.');
+        }
+        $limiter->hit($ipKey, 60);
+        $token = $r->bearerToken();
+        $tok = $token ? app()->make(\App\Domain\Access\ApiTokenService::class)->find($token) : null;
+        if (!$tok) {
+            throw new HttpException(401, 'Llave de API inválida o revocada.');
+        }
+        $org = db()->one('SELECT * FROM organizations WHERE id = ?', [$tok['organization_id']]);
+        $branch = db()->one("SELECT id FROM branches WHERE id = ? AND organization_id = ? AND status = 'active' AND deleted_at IS NULL", [$tok['branch_id'], $tok['organization_id']]);
+        if (!$org || $org['status'] !== 'active' || !$branch) {
+            throw new HttpException(403, 'La empresa o la sucursal de esta llave no está activa.');
+        }
+        $abilities = json_decode((string) $tok['abilities'], true) ?: [];
+        if ($ability && !in_array($ability, $abilities, true)) {
+            throw new HttpException(403, 'La llave no tiene el permiso ' . $ability . '.');
+        }
+        app()->make(TenantContext::class)->set($org, [(int) $tok['branch_id']], false, (int) $tok['branch_id']);
+        $r->attributes['api_token'] = $tok;
+        if (!$tok['last_used_at'] || strtotime($tok['last_used_at'] . ' UTC') < time() - 300) {
+            db()->update('api_tokens', ['last_used_at' => \App\Core\Database::now()], ['id' => $tok['id']]);
+        }
+        return $next($r);
+    }
+}

@@ -31,6 +31,7 @@ $tasks = [
         $d->query('DELETE FROM rate_limits WHERE reset_at < ?', [time()]);
         $d->query('DELETE FROM password_reset_tokens WHERE expires_at < ?', [Database::now()]);
         $d->query('DELETE FROM login_attempts WHERE created_at < ?', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+        \App\Domain\Access\AccessService::cleanup($d);
     }],
     'audit' => [86400, function () use ($app) {
         $r = $app->make(AuditLogger::class)->verify();

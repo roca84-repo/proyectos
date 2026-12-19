@@ -109,4 +109,35 @@ Los pagos **no se borran**. Un usuario con permiso de autorizar abre el pago →
 Registra gastos con categoría, proveedor y comprobante (PDF, XML o foto). Si lo pagas con efectivo de la caja, marca la casilla y sale del corte. Cancelar un egreso pide motivo; si la caja sigue abierta, el efectivo regresa con un movimiento nuevo.
 
 ### Reportes
-Reportes → elige uno, filtra por periodo, sucursal, método o usuario y exporta a Excel (CSV). «Cobrado vs. devengado» separa el dinero recibido del servicio ya prestado y muestra los anticipos.
+Reportes → elige uno, filtra por periodo, sucursal, método o usuario y exporta a Excel. «Cobrado vs. devengado» separa el dinero recibido del servicio ya prestado y muestra los anticipos.
+
+## Parte E · Recepción y control de acceso (Fase 3)
+
+### Entregar la credencial al socio
+1. Abre el expediente del socio → pestaña **Acceso y asistencias** → **Generar credencial**.
+2. Copia el enlace o pulsa **Enviar por WhatsApp**. El enlace se muestra **una sola vez**; si se pierde, genera uno nuevo (el anterior deja de funcionar).
+3. El socio abre el enlace en su celular y ve un código QR que **cambia cada 45 segundos**. Una captura de pantalla no sirve.
+4. Si el socio pierde el celular o comparte su enlace, pulsa **Revocar**.
+
+### Registrar entradas (menú **Recepción**)
+- **Con lector USB:** deja el cursor en *Código QR*; el lector escribe el código y lo envía solo.
+- **Con la cámara** (tablet o laptop): **Usar cámara** y apunta al QR. Requiere permiso de cámara en el navegador.
+- **Sin QR:** busca al socio por nombre, teléfono o número, revisa el semáforo y pulsa **Registrar entrada**. Escribir el número de socio en *Código QR* solo consulta, no registra.
+
+### Cómo leer el semáforo
+| Color | Significa | Qué hacer |
+|---|---|---|
+| 🟢 Verde | Membresía vigente, pagada, en una sucursal y horario permitidos | Dejar pasar. En paquetes por visitas ya se descontó una. |
+| 🟡 Amarillo | Vigente pero con saldo pendiente o vencido | Cobrar (botón **Cobrar**) o pedir autorización. No se registra la entrada. |
+| 🔴 Rojo | Vencida, congelada, sin visitas, fuera de horario, sucursal no incluida, socio suspendido/dado de baja, QR vencido, reutilizado o falso | No dejar pasar; el motivo aparece debajo. |
+
+**Entrada repetida:** si el socio vuelve a pasar dentro de los minutos configurados (10 por defecto, en *Configuración*), aparece en verde como «Entrada ya registrada» y no se descuenta otra visita.
+
+### Autorizar un acceso manual
+Solo usuarios con el permiso *Control de acceso → Autorizar* (propietario y gerente por defecto). En amarillo o rojo pulsa **Autorizar acceso manual**, escribe el motivo y confirma. Queda en la bitácora con tu usuario. Un socio dado de baja no se puede autorizar.
+
+### Asistencias
+Menú **Asistencias**: entradas por fecha, sucursal y socio; cambia *Mostrar* a «Rechazos y revisiones» para ver quién fue rechazado y por qué. Botón **Excel** para descargar (requiere permiso de exportar reportes). En **Reportes** están *Asistencias* (por día y sucursal) y *Socios sin asistir* (para llamar a quienes están dejando de venir).
+
+### Torniquetes y otros dispositivos
+*Configuración → API y dispositivos* → nombre, sucursal y permisos → **Crear llave**. Copia la llave (se muestra una sola vez) y entrégala a quien instale el dispositivo junto con la dirección `/api/docs`. Si un dispositivo se pierde o se reemplaza, **Revoca** su llave.

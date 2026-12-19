@@ -1,7 +1,7 @@
 <?php
 $name = $member['first_name'] . ' ' . $member['last_name'];
 App\Core\View::extend('layouts/app', ['title' => $name, 'breadcrumbs' => [['Socios', '/app/members'], ['#' . $member['member_number'] . ' ' . $name, null]]]);
-$tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'notas' => 'Notas', 'documentos' => 'Documentos'];
+$tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'acceso' => 'Acceso y asistencias', 'notas' => 'Notas', 'documentos' => 'Documentos'];
 if (can('audit.view')) { $tabs['historial'] = 'Historial'; }
 $link = fn (string $t) => url("/app/members/{$member['id']}?tab=$t");
 $colors = ['green' => 'bg-green-500', 'yellow' => 'bg-amber-400', 'red' => 'bg-red-500'];
@@ -254,6 +254,49 @@ $canDiscount = can('discounts.authorize');
   <?php endforeach ?>
   <?php if (!$documents): ?><li class="px-5 py-6 text-center text-sm text-slate-500">Sin documentos.</li><?php endif ?>
 </ul>
+
+<?php elseif ($tab === 'acceso'): ?>
+<?php $credLink = session()->getFlash('credential_link'); $credWa = session()->getFlash('credential_wa'); ?>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card">
+    <h2 class="card-title">Credencial digital</h2>
+    <?php if ($credLink): ?>
+      <div class="alert alert-success mb-3 text-sm">Copia o envía este enlace ahora; por seguridad no se vuelve a mostrar.</div>
+      <label class="label" for="cred-link">Enlace de la credencial</label>
+      <input id="cred-link" class="input mb-3 font-mono text-xs" readonly value="<?= e($credLink) ?>">
+      <?php if ($credWa): ?><a class="btn btn-primary mb-3 w-full justify-center" href="<?= e($credWa) ?>" target="_blank" rel="noopener">Enviar por WhatsApp</a><?php endif ?>
+    <?php endif ?>
+    <?php if ($credential): ?>
+      <p class="text-sm text-slate-600">Activa desde el <?= e(local_dt($credential['created_at'])) ?>.<?= $credential['last_seen_at'] ? ' Último uso: ' . e(local_dt($credential['last_seen_at'])) . '.' : ' Aún no se ha abierto.' ?></p>
+    <?php else: ?>
+      <p class="text-sm text-slate-600">El socio no tiene credencial digital. Al generarla recibe un enlace personal que muestra un código QR que cambia cada 45 segundos.</p>
+    <?php endif ?>
+    <?php if (can('members.update')): ?>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <form method="post" action="<?= e(url("/app/members/{$member['id']}/credential")) ?>" <?= $credential ? 'data-confirm="Se generará un enlace nuevo y el anterior dejará de funcionar. ¿Continuar?"' : '' ?>><?= csrf_field() ?>
+          <button class="btn btn-secondary btn-sm" type="submit"><?= icon('qr', 'h-4 w-4') ?> <?= $credential ? 'Generar enlace nuevo' : 'Generar credencial' ?></button></form>
+        <?php if ($credential): ?>
+        <form method="post" action="<?= e(url("/app/members/{$member['id']}/credential/revoke")) ?>" data-confirm="El socio ya no podrá mostrar su QR. ¿Revocar la credencial?"><?= csrf_field() ?>
+          <button class="btn btn-danger btn-sm" type="submit">Revocar</button></form>
+        <?php endif ?>
+      </div>
+    <?php endif ?>
+  </section>
+  <section class="card p-0 lg:col-span-2">
+    <div class="flex items-center justify-between px-5 pt-5"><h2 class="card-title">Últimos accesos</h2>
+      <?php if (can('access.view')): ?><a class="text-sm font-medium text-brand-700 hover:underline" href="<?= e(url('/app/attendance?result=all&member_id=' . $member['id'] . '&from=' . (new DateTimeImmutable(today_local()))->modify('-1 year')->format('Y-m-d'))) ?>">Ver todo</a><?php endif ?></div>
+    <div class="table-wrap"><table class="table text-sm">
+      <thead><tr><th>Fecha</th><th>Sucursal</th><th>Resultado</th><th>Detalle</th></tr></thead>
+      <tbody>
+      <?php foreach ($accessEvents as $ev): ?>
+        <tr><td class="whitespace-nowrap"><?= e(local_dt($ev['created_at'])) ?></td><td><?= e($ev['branch_name']) ?></td>
+          <td><?= ui_badge(label('access_result', $ev['result']), ['granted' => 'green', 'authorized' => 'blue', 'duplicate' => 'gray', 'review' => 'yellow', 'denied' => 'red'][$ev['result']]) ?></td>
+          <td class="text-xs text-slate-600"><?= e(label('access_method', $ev['method'])) ?><?= $ev['reasons'] ? ' · ' . e($ev['reasons']) : '' ?></td></tr>
+      <?php endforeach ?>
+      <?php if (!$accessEvents): ?><tr><td colspan="4" class="py-6 text-center text-slate-500">Sin accesos registrados.</td></tr><?php endif ?>
+      </tbody></table></div>
+  </section>
+</div>
 
 <?php elseif ($tab === 'historial'): ?>
 <ul class="card divide-y divide-slate-100 p-0 text-sm">

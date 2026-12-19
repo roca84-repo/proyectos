@@ -294,7 +294,7 @@ final class ReportController extends GymController
                 throw new HttpException(403);
             }
             app()->audit()->log('report.exported', null, null, null, ['report' => $key] + $f);
-            return $this->csv($key . '-' . today_local() . '.csv', $rep['columns'], array_merge($rep['rows'], $rep['totals'] ? [$rep['totals']] : []));
+            return $this->sheet($key . '-' . today_local() . '.xlsx', $rep['columns'], array_merge($rep['rows'], $rep['totals'] ? [$rep['totals']] : []));
         }
         return view('gym/reports/show', ['key' => $key, 'meta' => ReportService::REPORTS[$key], 'rep' => $rep, 'f' => $f + [
             'from' => (new \DateTimeImmutable(today_local()))->modify('first day of this month')->format('Y-m-d'), 'to' => today_local()],
