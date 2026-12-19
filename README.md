@@ -30,7 +30,7 @@ No se necesita Composer, Node ni Redis en el servidor.
    - Si no puedes cambiar la raíz, sube el proyecto a la raíz del subdominio: el `.htaccess` raíz redirige a `public/` y bloquea el resto.
 4. **Subir archivos.** Sube el contenido del repositorio a `~/gymcontrol` (Administrador de archivos, FTP o *Git Version Control* de cPanel). No subas `node_modules`.
 5. **Configurar.** Copia `.env.example` como `.env` y llena `APP_URL`, `DB_*` y el correo (`MAIL_*`, con una cuenta de correo creada en cPanel, puerto 465 `ssl`).
-6. **Inicializar** desde *Terminal* de cPanel (o SSH):
+6. **Inicializar** desde *Terminal* de cPanel o SSH (si la Terminal no conecta, ejecuta estos mismos comandos con un cron de una sola vez y usa `superadmin:invite` en lugar de `superadmin:create`):
    ```bash
    cd ~/gymcontrol
    php bin/console key:generate
@@ -39,10 +39,11 @@ No se necesita Composer, Node ni Redis en el servidor.
    php bin/console superadmin:create tu@correo.com "Tu nombre"
    ```
    > Guarda una copia del `.env`: si se pierde `APP_KEY`, los usuarios tendrán que volver a configurar su verificación en dos pasos.
-7. **Cron.** En cPanel → *Trabajos de cron*, cada minuto:
+7. **Cron.** En cPanel → *Trabajos de cron* (Neubox permite como mínimo cada 5 minutos; el sistema lo tolera):
    ```
-   * * * * * cd ~/gymcontrol && php bin/console schedule:run >/dev/null 2>&1
+   */5 * * * * cd ~/gymcontrol && /usr/local/bin/php bin/console schedule:run >/dev/null 2>&1
    ```
+   > En Neubox, `php` dentro del cron es la versión CGI; usa la ruta de línea de comandos `/usr/local/bin/php` (o `/opt/alt/php82/usr/bin/php`).
 8. **SSL.** Activa el certificado (AutoSSL / Let's Encrypt). La aplicación fuerza HTTPS.
 9. Entra a `https://app.tudominio.com`, activa la verificación en dos pasos y, en **Planes**, define los precios (se crean en $0 a propósito).
 

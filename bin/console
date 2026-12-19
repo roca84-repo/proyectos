@@ -49,11 +49,11 @@ try {
                 copy($base . '/.env.example', $env);
             }
             $content = file_get_contents($env);
-            if (preg_match('/^APP_KEY=.+$/m', $content) && !in_array('--force', $args, true)) {
+            if (preg_match('/^APP_KEY=[^\s]+/m', $content) && !in_array('--force', $args, true)) {
                 $out('APP_KEY ya existe. Usa --force solo si nunca has cifrado datos (se perderían los secretos MFA).');
                 exit(1);
             }
-            file_put_contents($env, preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $key, $content));
+            file_put_contents($env, preg_replace('/^APP_KEY=[^\r\n]*/m', 'APP_KEY=' . $key, $content));
             $out('APP_KEY generada.');
             break;
 

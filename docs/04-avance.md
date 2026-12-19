@@ -36,6 +36,14 @@ Cada punto tiene persistencia real, validación en servidor, permisos y pruebas 
 
 Escenarios del prompt cubiertos en esta fase: **1, 2 y 9**. Los escenarios 3–8 y 10 corresponden a fases 2–4.
 
+## Despliegue
+
+| Ambiente | URL | Estado |
+|---|---|---|
+| Producción (Neubox, cuenta proaquat) | https://gym.rcsolucionesdigitales.com.mx | Instalado 18/12/2026: subdominio con raíz en `public/`, base `proaquat_gymcontrol`, cron cada 5 min |
+
+Notas del hosting: PHP 8.2.36; la Terminal web de cPanel no conecta (WebSocket), la instalación se hizo con cron; los cron se ejecutan cada 5 minutos como mínimo; `php` en cron es CGI (usar `/usr/local/bin/php`).
+
 ## Pendiente
 
 | Elemento | Fase |
@@ -56,4 +64,5 @@ Escenarios del prompt cubiertos en esta fase: **1, 2 y 9**. Los escenarios 3–8
 | 1 | Si el hosting no concede el privilegio TRIGGER, la inmutabilidad de la bitácora queda solo en la aplicación + hash encadenado (el migrador avisa). | Bajo: la alteración se sigue detectando con `audit:verify`. | Verificar en Neubox al instalar. |
 | 2 | El envío de correo de recuperación es síncrono; si el SMTP falla, el usuario ve el mensaje genérico y el error queda en `storage/logs`. | Bajo | Mover a la cola en Fase 2 con reintentos. |
 | 3 | Las exportaciones son CSV (no .xlsx). | Bajo: Excel las abre correctamente. | .xlsx en Fase 2. |
+| 5 | `key:generate` no detectaba una `APP_KEY` vacía en archivos con saltos de línea de Windows (CRLF). | Corregido. | — |
 | 4 | La interfaz se probó en Chrome de escritorio y móvil (390 px); falta probar Safari iOS. | Bajo | Antes del portal del socio. |
