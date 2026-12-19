@@ -35,6 +35,7 @@ final class Fixtures
             'branchB' => (int) $db->value('SELECT id FROM branches WHERE organization_id = ?', [$b['organization_id']]),
         ];
         self::$f['recepA'] = self::staff($app, self::$f['orgA'], self::$f['branchA'], 'recep@a.test', 'receptionist');
+        self::$f['instructorA'] = self::staff($app, self::$f['orgA'], self::$f['branchA'], 'instructor@a.test', 'instructor');
         self::$f['userB'] = self::staff($app, self::$f['orgB'], self::$f['branchB'], 'recep@b.test', 'receptionist');
         // MFA ya configurado para quienes lo requieren (propietarios, superadmin).
         foreach (['ownerA', 'ownerB', 'super'] as $k) {

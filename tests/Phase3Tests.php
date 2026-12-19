@@ -53,7 +53,7 @@ abstract class Phase3Case extends Phase2Case
         $c->post("/app/members/$member/credential");
         $payload = json_decode((string) $this->db->value('SELECT payload FROM sessions WHERE id = ?', [$c->sessionId]), true);
         $link = (string) ($payload['_flash_new']['credential_link'] ?? '');
-        $this->assertTrue(str_contains($link, '/credencial?t='), 'Se muestra el enlace de la credencial una sola vez');
+        $this->assertTrue(str_contains($link, '/portal/entrar?t='), 'Se muestra el enlace de la credencial una sola vez');
         parse_str((string) parse_url($link, PHP_URL_QUERY), $q);
         return (string) $q['t'];
     }

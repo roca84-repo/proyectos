@@ -22,6 +22,7 @@ require __DIR__ . '/Fixtures.php';
 require __DIR__ . '/Tests.php';
 require __DIR__ . '/Phase2Tests.php';
 require __DIR__ . '/Phase3Tests.php';
+require __DIR__ . '/Phase4Tests.php';
 
 $env = fn (string $k, string $d) => getenv($k) ?: (App\Core\Env::get(str_replace('TEST_', '', $k)) && $k !== 'TEST_DB_DATABASE' ? App\Core\Env::get(str_replace('TEST_', '', $k)) : $d);
 $dbName = getenv('TEST_DB_DATABASE') ?: 'gymcontrol_test';
@@ -49,7 +50,8 @@ Fixtures::build($app);
 $filter = $argv[1] ?? '';
 $classes = ['Tests\UnitTest', 'Tests\AuthTest', 'Tests\TenancyTest', 'Tests\PermissionTest', 'Tests\PlanLimitTest', 'Tests\SaasTest', 'Tests\AuditTest', 'Tests\PagesTest',
     'Tests\MembersTest', 'Tests\MembershipTest', 'Tests\PaymentsTest', 'Tests\CashTest', 'Tests\Phase2PagesTest',
-    'Tests\AccessTest', 'Tests\ApiTest', 'Tests\Phase3PagesTest', 'Tests\KioskTest'];
+    'Tests\AccessTest', 'Tests\ApiTest', 'Tests\Phase3PagesTest', 'Tests\KioskTest',
+    'Tests\ClassesTest', 'Tests\PortalTest'];
 $passed = 0;
 foreach ($classes as $class) {
     foreach (get_class_methods($class) as $method) {

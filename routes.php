@@ -4,6 +4,7 @@ declare(strict_types=1);
 use App\Core\Router;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Api;
+use App\Http\Controllers\Portal;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Gym;
 use App\Http\Controllers\Saas;
@@ -12,6 +13,23 @@ return function (Router $r): void {
     // Sin sesión ni CSRF: credencial pública del socio y API para dispositivos.
     $r->get('/credencial', [Api\CredentialController::class, 'show']);
     $r->get('/credencial/code', [Api\CredentialController::class, 'code']);
+    // Portal del socio (PWA): sin sesión; el socio se identifica con su enlace personal.
+    $r->get('/portal', [Portal\PortalController::class, 'home']);
+    $r->get('/portal/entrar', [Portal\PortalController::class, 'enter']);
+    $r->post('/portal/salir', [Portal\PortalController::class, 'logout']);
+    $r->get('/portal/qr', [Portal\PortalController::class, 'qr']);
+    $r->get('/portal/qr/code', [Portal\PortalController::class, 'qrCode']);
+    $r->get('/portal/clases', [Portal\PortalController::class, 'classes']);
+    $r->post('/portal/clases/{id}/reservar', [Portal\PortalController::class, 'book']);
+    $r->post('/portal/reservas/{id}/cancelar', [Portal\PortalController::class, 'cancel']);
+    $r->get('/portal/pagos', [Portal\PortalController::class, 'payments']);
+    $r->get('/portal/pagos/{id}/recibo', [Portal\PortalController::class, 'receipt']);
+    $r->get('/portal/asistencias', [Portal\PortalController::class, 'attendance']);
+    $r->get('/portal/perfil', [Portal\PortalController::class, 'profile']);
+    $r->post('/portal/perfil', [Portal\PortalController::class, 'saveProfile']);
+    $r->get('/portal/manifest', [Portal\PortalController::class, 'manifest']);
+    $r->get('/portal/sw', [Portal\PortalController::class, 'serviceWorker']);
+    $r->get('/portal/sin-conexion', [Portal\PortalController::class, 'offline']);
     $r->get('/registro', [Api\KioskController::class, 'show']);
     $r->get('/registro/code', [Api\KioskController::class, 'code']);
     $r->get('/registro/events', [Api\KioskController::class, 'events']);
@@ -150,6 +168,26 @@ return function (Router $r): void {
             $r->get('/reports', [Gym\ReportController::class, 'index'], ['can:reports.view']);
             $r->get('/reports/view', [Gym\ReportController::class, 'show'], ['can:reports.view']);
             $r->get('/reports/export', [Gym\ReportController::class, 'export'], ['can:reports.export']);
+
+            // Fase 4: clases y reservaciones
+            $r->get('/classes', [Gym\ClassController::class, 'index'], ['can:classes.view']);
+            $r->post('/classes/sessions', [Gym\ClassController::class, 'store'], ['can:classes.manage']);
+            $r->get('/classes/sessions/{id}', [Gym\ClassController::class, 'show'], ['can:classes.view']);
+            $r->post('/classes/sessions/{id}', [Gym\ClassController::class, 'update'], ['can:classes.manage']);
+            $r->post('/classes/sessions/{id}/cancel', [Gym\ClassController::class, 'cancel'], ['can:classes.cancel']);
+            $r->post('/classes/sessions/{id}/book', [Gym\ClassController::class, 'book'], ['can:classes.create']);
+            $r->post('/classes/sessions/{id}/bookings/{booking}/cancel', [Gym\ClassController::class, 'cancelBooking'], ['can:classes.cancel']);
+            $r->post('/classes/sessions/{id}/bookings/{booking}/attendance', [Gym\ClassController::class, 'attendance'], ['can:classes.update']);
+            $r->post('/classes/members/{member}/unblock', [Gym\ClassController::class, 'unblock'], ['can:classes.manage']);
+            $r->get('/classes/setup', [Gym\ClassSetupController::class, 'index'], ['can:classes.manage']);
+            $r->post('/classes/activities', [Gym\ClassSetupController::class, 'saveActivity'], ['can:classes.manage']);
+            $r->post('/classes/activities/{id}', [Gym\ClassSetupController::class, 'updateActivity'], ['can:classes.manage']);
+            $r->post('/classes/instructors', [Gym\ClassSetupController::class, 'saveInstructor'], ['can:classes.manage']);
+            $r->post('/classes/instructors/{id}', [Gym\ClassSetupController::class, 'updateInstructor'], ['can:classes.manage']);
+            $r->post('/classes/rules', [Gym\ClassSetupController::class, 'saveRules'], ['can:classes.manage']);
+            $r->get('/classes/schedules', [Gym\ScheduleController::class, 'index'], ['can:classes.manage']);
+            $r->post('/classes/schedules', [Gym\ScheduleController::class, 'store'], ['can:classes.manage']);
+            $r->post('/classes/schedules/{id}', [Gym\ScheduleController::class, 'update'], ['can:classes.manage']);
 
             // Fase 3: control de acceso
             $r->get('/reception', [Gym\ReceptionController::class, 'index'], ['can:access.view']);

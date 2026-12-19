@@ -24,6 +24,14 @@ final class TenantContext
         $this->branchId = $branchId;
     }
 
+    /** Vuelve a leer la empresa (tras cambiar sus ajustes). */
+    public function refreshOrganization(): void
+    {
+        if ($this->organization) {
+            $this->organization = db()->one('SELECT * FROM organizations WHERE id = ?', [$this->organization['id']]) ?: $this->organization;
+        }
+    }
+
     public function clear(): void
     {
         $this->organization = null;

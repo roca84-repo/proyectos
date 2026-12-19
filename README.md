@@ -78,7 +78,7 @@ Requieren una base vacía cuyo nombre contenga `test` (se borra y recrea en cada
 TEST_DB_DATABASE=gymcontrol_test TEST_DB_USERNAME=usuario TEST_DB_PASSWORD=clave php tests/run.php
 ```
 
-73 pruebas y 550 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, socios, membresías, pagos parciales, idempotencia, reversos, cortes de caja, egresos, reportes, control de acceso por QR (vencido, reutilizado, alterado, de otra empresa, sucursal no autorizada), visitas, API, Excel, auditoría y carga de todas las pantallas.
+84 pruebas y 647 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, socios, membresías, pagos parciales, idempotencia, reversos, cortes de caja, egresos, reportes, control de acceso por QR (vencido, reutilizado, alterado, de otra empresa, sucursal no autorizada), visitas, API, Excel, auditoría y carga de todas las pantallas.
 
 ## API para dispositivos
 

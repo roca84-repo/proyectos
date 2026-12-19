@@ -78,6 +78,7 @@ final class DashboardController extends GymController
             'locked' => (int) $this->t()->value('SELECT COUNT(*) FROM users WHERE organization_id = :org AND locked_until > UTC_TIMESTAMP()'),
             'withoutMfa' => (int) $this->t()->value("SELECT COUNT(*) FROM users WHERE organization_id = :org AND status = 'active' AND mfa_enabled_at IS NULL"),
             'kpi' => $this->service(\App\Domain\Reports\ReportService::class)->dashboard($r->input('all') ? null : tenant()->branchId()),
+            'cls' => can('classes.view') ? $this->service(\App\Domain\Reports\ReportService::class)->classesToday($r->input('all') ? null : tenant()->branchId()) : null,
             'att' => can('access.view') ? $this->service(\App\Domain\Reports\ReportService::class)->attendanceDashboard($r->input('all') ? null : tenant()->branchId()) : null,
             'allBranches' => (bool) $r->input('all'),
         ]);

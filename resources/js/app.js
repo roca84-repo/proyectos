@@ -126,7 +126,7 @@ document.addEventListener('alpine:init', () => {
     svg: '', left: 0, error: '', timer: null, exp: 0,
     async refresh() {
       try {
-        const res = await fetch(cfg.codeUrl, { credentials: 'omit', cache: 'no-store' });
+        const res = await fetch(cfg.codeUrl, { credentials: 'same-origin', cache: 'no-store' });
         const data = await res.json();
         if (!res.ok) { this.error = data.error || data.message || 'No se pudo generar el código.'; this.svg = ''; return; }
         const qr = qrcode(0, 'M'); qr.addData(data.code); qr.make();
@@ -285,4 +285,12 @@ document.addEventListener('DOMContentLoaded', () => {
       },
     });
   });
+});
+
+// Portal del socio: instalable como app (PWA).
+document.addEventListener('DOMContentLoaded', () => {
+  const sw = document.querySelector('meta[name=portal-sw]');
+  if (sw && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register(sw.content, { scope: sw.dataset.scope }).catch(() => { /* sin soporte */ });
+  }
 });

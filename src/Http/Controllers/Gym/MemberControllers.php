@@ -70,6 +70,9 @@ final class MemberController extends GymController
                 (SELECT CAST(id AS CHAR) FROM member_memberships WHERE member_id = :m2))) ORDER BY a.id DESC LIMIT 40", ['m' => (string) $id, 'm2' => $id]) : [],
             'plans' => $ms->plans(true),
             'credential' => $this->service(\App\Domain\Access\AccessService::class)->activeLink($id),
+            'classBookings' => $this->t()->all("SELECT k.*, s.starts_at, a.name AS activity, b.name AS branch, (SELECT reason FROM class_consumptions c WHERE c.booking_id = k.id) AS consumed
+                FROM class_bookings k JOIN class_sessions s ON s.id = k.session_id JOIN activities a ON a.id = s.activity_id JOIN branches b ON b.id = s.branch_id
+                WHERE k.organization_id = :org AND k.member_id = :m ORDER BY s.starts_at DESC LIMIT 50", ['m' => $id]),
             'devices' => $this->t()->all('SELECT * FROM member_devices WHERE organization_id = :org AND member_id = :m AND revoked_at IS NULL ORDER BY id DESC', ['m' => $id]),
             'accessEvents' => $this->t()->all('SELECT e.*, b.name AS branch_name FROM access_events e JOIN branches b ON b.id = e.branch_id
                 WHERE e.organization_id = :org AND e.member_id = :m ORDER BY e.id DESC LIMIT 30', ['m' => $id]),
@@ -215,25 +218,30 @@ final class MembershipPlanController extends GymController
 
     public function create(Request $r): Response
     {
-        return view('gym/plans/form', ['plan' => null, 'branches' => $this->staff()->branches()]);
+        return view('gym/plans/form', ['plan' => null, 'branches' => $this->staff()->branches(),
+            'activities' => $this->service(\App\Domain\Classes\ClassService::class)->activities(true), 'planActivities' => []]);
     }
 
     public function store(Request $r): Response
     {
-        $this->ms()->savePlan(null, $this->data($r, null));
+        $id = $this->ms()->savePlan(null, $this->data($r, null));
+        $this->service(\App\Domain\Classes\ClassService::class)->setPlanActivities($id, (array) $r->input('activity_ids', []));
         flash('success', 'Plan creado.');
         return redirect('/app/membership-plans');
     }
 
     public function edit(Request $r, int $id): Response
     {
-        return view('gym/plans/form', ['plan' => $this->ms()->plan($id), 'branches' => $this->staff()->branches()]);
+        $cs = $this->service(\App\Domain\Classes\ClassService::class);
+        return view('gym/plans/form', ['plan' => $this->ms()->plan($id), 'branches' => $this->staff()->branches(),
+            'activities' => $cs->activities(true), 'planActivities' => $cs->planActivities($id)]);
     }
 
     public function update(Request $r, int $id): Response
     {
         $this->ms()->plan($id);
         $this->ms()->savePlan($id, $this->data($r, $id));
+        $this->service(\App\Domain\Classes\ClassService::class)->setPlanActivities($id, (array) $r->input('activity_ids', []));
         flash('success', 'Plan actualizado. Las membresías ya vendidas conservan su precio y condiciones.');
         return redirect('/app/membership-plans');
     }

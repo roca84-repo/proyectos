@@ -25,6 +25,12 @@ $tasks = [
     'queue' => [60, fn () => $app->make(Queue::class)->work(50)],
     'subscriptions' => [86400, fn () => $app->make(SubscriptionService::class)->processExpirations()],
     'memberships' => [3600, fn () => $app->make(\App\Domain\Memberships\MembershipService::class)->dailyMaintenance()],
+    'classes_close' => [300, fn () => $app->make(\App\Domain\Classes\ClassService::class)->closeFinished()],
+    'classes_generate' => [21600, function () use ($app, $db) {
+        foreach ($db()->all("SELECT id FROM organizations WHERE status <> 'cancelled'") as $o) {
+            $app->make(\App\Domain\Classes\ClassService::class)->generate((int) $o['id']);
+        }
+    }],
     'cleanup' => [86400, function () use ($db) {
         $d = $db();
         $d->query('DELETE FROM sessions WHERE last_activity < ?', [time() - (int) app()->config('session.lifetime') * 60]);
@@ -162,6 +168,19 @@ try {
         case 'memberships:maintain':
             $r = $app->make(\App\Domain\Memberships\MembershipService::class)->dailyMaintenance();
             $out("Membresías vencidas: {$r['expired']} · Descongeladas: {$r['unfrozen']}");
+            break;
+
+        case 'classes:generate':
+            $n = 0;
+            foreach ($db()->all("SELECT id FROM organizations WHERE status <> 'cancelled'") as $o) {
+                $n += $app->make(\App\Domain\Classes\ClassService::class)->generate((int) $o['id']);
+            }
+            $out("Sesiones creadas: $n");
+            break;
+
+        case 'classes:close':
+            $r = $app->make(\App\Domain\Classes\ClassService::class)->closeFinished();
+            $out("Clases cerradas: {$r['sessions']} · Inasistencias: {$r['no_shows']} · Bloqueos: {$r['blocked']}");
             break;
 
         case 'queue:work':

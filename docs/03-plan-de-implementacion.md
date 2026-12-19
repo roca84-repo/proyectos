@@ -29,7 +29,7 @@ Escenarios: 4, 5, 8, 10.
 QR dinámico firmado de corta vigencia y un solo uso, pantalla de recepción con semáforo, registro de todos los intentos, historial de asistencias, dashboard con Chart.js, API `/api/v1` con OpenAPI, exportación .xlsx nativa.
 Escenarios: 6, 7.
 
-## Fase 4 — Clases, reservaciones y portal del socio
+## Fase 4 — Clases, reservaciones y portal del socio ✅ (entregada 19/12/2026)
 Actividades, horarios recurrentes, sesiones, cupos con bloqueo transaccional, lista de espera, reglas de cancelación y penalización, PWA del socio.
 Escenario: 3.
 

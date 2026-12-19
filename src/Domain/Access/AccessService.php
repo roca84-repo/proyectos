@@ -224,7 +224,19 @@ final class AccessService
                 $reasons = array_values(array_filter($reasons, fn ($r) => !str_contains($r, 'visita')));
                 $reasons[] = "Le quedan $left visita(s)";
             }
-            return $this->record($memberId, $branchId, $method, 'granted', $reasons, $apiTokenId, $mm ? (int) $mm['id'] : null, $kioskId);
+            $res = $this->record($memberId, $branchId, $method, 'granted', $reasons, $apiTokenId, $mm ? (int) $mm['id'] : null, $kioskId);
+            // Si tiene una clase reservada por empezar en esta sucursal, queda marcada su asistencia.
+            try {
+                if ($bk = app()->make(\App\Domain\Classes\ClassService::class)->autoAttend($memberId, $branchId)) {
+                    $res['class_attended'] = $bk;
+                }
+            } catch (\Throwable $e) {
+                // La entrada al gimnasio no depende de la clase.
+                if (!$e instanceof \DomainException) {
+                    app()->log('autoAttend: ' . $e->getMessage());
+                }
+            }
+            return $res;
         });
     }
 

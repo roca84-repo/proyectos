@@ -117,6 +117,15 @@ function can(string $permission): bool
     return App::get()->make(Gate::class)->allows(auth()->user(), $permission);
 }
 
+/** "Lun 22/12 · 07:00" (o "Lunes 22/12" sin hora). */
+function fmt_day(DateTimeInterface $d, bool $withTime = true): string
+{
+    $short = [1 => 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    $long = [1 => 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    $n = (int) $d->format('N');
+    return $withTime ? $short[$n] . ' ' . $d->format('d/m · H:i') : $long[$n] . ' ' . $d->format('d/m');
+}
+
 function money(mixed $amount, string $currency = 'MXN'): string
 {
     return '$' . number_format((float) $amount, 2, '.', ',') . ($currency !== 'MXN' ? ' ' . $currency : '');

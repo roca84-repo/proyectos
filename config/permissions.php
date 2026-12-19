@@ -7,6 +7,7 @@
 $actions = [
     'view' => 'Consultar', 'create' => 'Crear', 'update' => 'Editar', 'cancel' => 'Cancelar',
     'authorize' => 'Autorizar', 'export' => 'Exportar', 'delete' => 'Eliminar', 'all' => 'Todas las sucursales',
+    'manage' => 'Administrar horarios y catálogos',
 ];
 
 $modules = [
@@ -26,7 +27,7 @@ $modules = [
     'cash'           => ['Caja', ['view', 'create', 'update', 'authorize', 'export'], 2],
     'expenses'       => ['Egresos', ['view', 'create', 'update', 'cancel', 'export'], 2],
     'access'         => ['Control de acceso', ['view', 'create', 'authorize'], 3],
-    'classes'        => ['Clases y reservaciones', ['view', 'create', 'update', 'cancel'], 4],
+    'classes'        => ['Clases y reservaciones', ['view', 'create', 'update', 'cancel', 'manage'], 4],
     'pos'            => ['Punto de venta', ['view', 'create', 'cancel', 'authorize'], 5],
     'inventory'      => ['Inventario', ['view', 'create', 'update', 'authorize', 'export'], 5],
     'loyalty'        => ['Fidelización', ['view', 'create', 'update', 'authorize'], 5],

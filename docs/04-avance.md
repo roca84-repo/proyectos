@@ -87,9 +87,30 @@ Total de la fase: 57 pruebas, 355 verificaciones.
 | Verificación en dos pasos configurable (por empresa y para superadministradores) | ✅ | `testRoleRequiringMfaForcesEnrollment`, `testSuperadminMfaIsConfigurable` |
 | Pantalla de registro de entrada por sucursal (logo, fondo, color, textos), QR rotativo que el socio escanea con su celular o teclado de teléfono | ✅ | `KioskTest` |
 
-Escenarios del prompt cubiertos: **1, 2, 4, 5, 6, 7, 8, 9 y 10**. Pendiente: 3 (Fase 4).
+Escenarios del prompt cubiertos en la fase: 1, 2, 4, 5, 6, 7, 8, 9 y 10.
 
 Total: 73 pruebas, 550 verificaciones.
+
+## Fase 4 — Terminada
+
+| Funcionalidad | Estado | Pruebas |
+|---|---|---|
+| Actividades, instructores, horarios recurrentes y sesiones individuales | ✅ | `testScheduleGeneratesSessionsIdempotently`, `testClassPagesAndPermissions` |
+| Generación automática de clases (3 semanas, idempotente; cambios de horario respetan reservas) | ✅ | `testScheduleGeneratesSessionsIdempotently` |
+| Reservas sin sobrecupo (bloqueo de fila + CHECK en base de datos) | ✅ | `testScenario3LastSpotConcurrency` (**escenario 3**, dos procesos reales) |
+| Lista de espera con promoción automática al cancelar o ampliar cupo | ✅ | `testBookingWaitlistAndPromotion` |
+| Validación de membresía: vigencia, sucursal, horario, saldo, actividades incluidas, sesiones disponibles | ✅ | `testPlanActivitiesAndSessionLimit` |
+| Reglas configurables: anticipación, cierre, cancelación tardía, penalizaciones, inasistencias, suspensión, límite de reservas | ✅ | `testNoShowPenaltyAndBlock`, `testPortalBookingRulesAndCsrf` |
+| Reserva, asistencia y consumo como eventos separados; consumos inmutables | ✅ | `testAttendanceConsumptionAndRefund` |
+| Asistencia automática al registrar la entrada al gimnasio | ✅ | `testCheckinMarksClassAttendance` |
+| Portal del socio (PWA instalable): membresía, vencimiento, QR, clases, reservar/cancelar, pagos, recibos PDF, asistencias, datos de contacto | ✅ | `PortalTest` |
+| Reporte de ocupación de clases y clases de hoy en el dashboard | ✅ | `testClassPagesAndPermissions` |
+
+Escenarios del prompt cubiertos: **1 a 10**.
+
+Pendiente para la Fase 5 (sin botones falsos en el portal): recompensas y promociones del socio, avisos por WhatsApp (por ejemplo, al pasar de lista de espera a reservado).
+
+Total: 84 pruebas, 647 verificaciones.
 
 ## Despliegue
 

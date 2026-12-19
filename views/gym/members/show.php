@@ -1,7 +1,7 @@
 <?php
 $name = $member['first_name'] . ' ' . $member['last_name'];
 App\Core\View::extend('layouts/app', ['title' => $name, 'breadcrumbs' => [['Socios', '/app/members'], ['#' . $member['member_number'] . ' ' . $name, null]]]);
-$tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'acceso' => 'Acceso y asistencias', 'notas' => 'Notas', 'documentos' => 'Documentos'];
+$tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'acceso' => 'Acceso y asistencias', 'clases' => 'Clases', 'notas' => 'Notas', 'documentos' => 'Documentos'];
 if (can('audit.view')) { $tabs['historial'] = 'Historial'; }
 $link = fn (string $t) => url("/app/members/{$member['id']}?tab=$t");
 $colors = ['green' => 'bg-green-500', 'yellow' => 'bg-amber-400', 'red' => 'bg-red-500'];
@@ -255,11 +255,31 @@ $canDiscount = can('discounts.authorize');
   <?php if (!$documents): ?><li class="px-5 py-6 text-center text-sm text-slate-500">Sin documentos.</li><?php endif ?>
 </ul>
 
+<?php elseif ($tab === 'clases'): ?>
+<?php $bkTones = ['booked' => 'blue', 'waitlist' => 'yellow', 'attended' => 'green', 'no_show' => 'red', 'late_cancel' => 'red', 'cancelled' => 'gray', 'session_cancelled' => 'gray']; ?>
+<?php if ($member['booking_blocked_until'] && $member['booking_blocked_until'] >= today_local()): ?>
+  <div class="alert alert-error mb-4 flex flex-wrap items-center justify-between gap-2"><span>Reservas desde el portal suspendidas hasta el <?= e(local_date($member['booking_blocked_until'])) ?> por inasistencias.</span>
+    <?php if (can('classes.manage')): ?><?= ui_post_button("/app/classes/members/{$member['id']}/unblock", 'Quitar suspensión', '¿Permitir que vuelva a reservar desde hoy?', 'btn btn-secondary btn-sm') ?><?php endif ?></div>
+<?php endif ?>
+<section class="card p-0">
+  <div class="table-wrap"><table class="table text-sm">
+    <thead><tr><th>Clase</th><th>Fecha</th><th>Estado</th><th>Sesión del paquete</th></tr></thead>
+    <tbody>
+    <?php foreach ($classBookings as $b): ?>
+      <tr><td><a class="font-medium hover:underline" href="<?= e(url("/app/classes/sessions/{$b['session_id']}")) ?>"><?= e($b['activity']) ?></a><p class="text-xs text-slate-500"><?= e($b['branch']) ?></p></td>
+        <td class="whitespace-nowrap"><?= e(local_dt($b['starts_at'])) ?></td>
+        <td><?= ui_badge(App\Domain\Classes\ClassService::STATUS[$b['status']], $bkTones[$b['status']]) ?></td>
+        <td><?= $b['consumed'] ? e(['attended' => 'Consumida (asistió)', 'late_cancel' => 'Consumida (cancelación tardía)', 'no_show' => 'Consumida (no asistió)'][$b['consumed']]) : '—' ?></td></tr>
+    <?php endforeach ?>
+    <?php if (!$classBookings): ?><tr><td colspan="4" class="py-6 text-center text-slate-500">Sin reservaciones.</td></tr><?php endif ?>
+    </tbody></table></div>
+</section>
+
 <?php elseif ($tab === 'acceso'): ?>
 <?php $credLink = session()->getFlash('credential_link'); $credWa = session()->getFlash('credential_wa'); ?>
 <div class="grid gap-6 lg:grid-cols-3">
   <section class="card">
-    <h2 class="card-title">Credencial digital</h2>
+    <h2 class="card-title">Portal y credencial digital</h2>
     <?php if ($credLink): ?>
       <div class="alert alert-success mb-3 text-sm">Copia o envía este enlace ahora; por seguridad no se vuelve a mostrar.</div>
       <label class="label" for="cred-link">Enlace de la credencial</label>
@@ -269,12 +289,12 @@ $canDiscount = can('discounts.authorize');
     <?php if ($credential): ?>
       <p class="text-sm text-slate-600">Activa desde el <?= e(local_dt($credential['created_at'])) ?>.<?= $credential['last_seen_at'] ? ' Último uso: ' . e(local_dt($credential['last_seen_at'])) . '.' : ' Aún no se ha abierto.' ?></p>
     <?php else: ?>
-      <p class="text-sm text-slate-600">El socio no tiene credencial digital. Al generarla recibe un enlace personal que muestra un código QR que cambia cada 45 segundos.</p>
+      <p class="text-sm text-slate-600">El socio no tiene portal. Al generarlo recibe un enlace personal a su portal: QR de acceso (cambia cada 45 segundos), reservas de clases, pagos y recibos.</p>
     <?php endif ?>
     <?php if (can('members.update')): ?>
       <div class="mt-4 flex flex-wrap gap-2">
         <form method="post" action="<?= e(url("/app/members/{$member['id']}/credential")) ?>" <?= $credential ? 'data-confirm="Se generará un enlace nuevo y el anterior dejará de funcionar. ¿Continuar?"' : '' ?>><?= csrf_field() ?>
-          <button class="btn btn-secondary btn-sm" type="submit"><?= icon('qr', 'h-4 w-4') ?> <?= $credential ? 'Generar enlace nuevo' : 'Generar credencial' ?></button></form>
+          <button class="btn btn-secondary btn-sm" type="submit"><?= icon('qr', 'h-4 w-4') ?> <?= $credential ? 'Generar enlace nuevo' : 'Generar enlace al portal' ?></button></form>
         <?php if ($credential): ?>
         <form method="post" action="<?= e(url("/app/members/{$member['id']}/credential/revoke")) ?>" data-confirm="El socio ya no podrá mostrar su QR. ¿Revocar la credencial?"><?= csrf_field() ?>
           <button class="btn btn-danger btn-sm" type="submit">Revocar</button></form>

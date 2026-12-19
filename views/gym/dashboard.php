@@ -42,7 +42,11 @@ $catalog = app()->config('saas.features');
   <a href="<?= e(url('/app/attendance')) ?>" class="stat"><p class="stat-label">Asistencias de hoy</p><p class="stat-value"><?= number_format($att['today']) ?></p><p class="stat-foot"><?= (int) $att['today_members'] ?> socios distintos</p></a>
   <a href="<?= e(url('/app/attendance?result=rejected')) ?>" class="stat"><p class="stat-label">Accesos rechazados hoy</p><p class="stat-value <?= $att['today_rejected'] ? 'text-amber-600' : '' ?>"><?= number_format($att['today_rejected']) ?></p><p class="stat-foot">Incluye los que requieren revisión</p></a>
   <a href="<?= e(url('/app/reports/view?r=inactivity&from=' . (new DateTimeImmutable(today_local()))->modify('-14 days')->format('Y-m-d') . '&to=' . today_local())) ?>" class="stat"><p class="stat-label">Sin asistir 14 días</p><p class="stat-value"><?= number_format($att['inactive_14']) ?></p><p class="stat-foot">Socios vigentes en riesgo de abandono</p></a>
+  <?php if ($cls !== null): ?>
+  <a href="<?= e(url('/app/classes')) ?>" class="stat"><p class="stat-label">Clases de hoy</p><p class="stat-value"><?= (int) $cls['sessions'] ?></p><p class="stat-foot"><?= (int) $cls['booked'] ?> de <?= (int) $cls['seats'] ?> lugares reservados<?= $cls['seats'] ? ' (' . round($cls['booked'] / $cls['seats'] * 100) . '%)' : '' ?></p></a>
+  <?php else: ?>
   <a href="<?= e(url('/app/reception')) ?>" class="stat"><p class="stat-label">Recepción</p><p class="stat-value text-base"><?= icon('qr', 'inline h-6 w-6') ?> Abrir lector</p><p class="stat-foot">Escanear QR o buscar socio</p></a>
+  <?php endif ?>
 </div>
 <?php endif ?>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">

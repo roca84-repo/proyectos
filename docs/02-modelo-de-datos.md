@@ -297,7 +297,19 @@ erDiagram
 | api_tokens | Llaves de dispositivos (hash), sucursal y permisos | FK compuesta a la sucursal de la misma empresa |
 | access_events | Todos los intentos: `granted`, `authorized`, `duplicate`, `review`, `denied`; medio `qr`/`manual`/`api` | CHECK de valores; **triggers:** no se modifica ni borra. Las asistencias son `granted` + `authorized` |
 
-## 4. Modelo global (fases 4–6, vista de alto nivel)
+## 3c. Modelo de Fase 4 (implementado)
+
+| Tabla | Propósito | Reglas en base de datos |
+|---|---|---|
+| activities / instructors | Catálogos por empresa | Nombre de actividad único por empresa |
+| class_schedules | Horario recurrente (día, hora, duración, cupo, sucursal) | FK compuestas a sucursal, actividad e instructor de la misma empresa |
+| class_sessions | Clase concreta (generada o individual) | Único (horario, inicio); **CHECK booked_count ≤ capacity** |
+| class_bookings | Reserva: booked, waitlist, cancelled, late_cancel, attended, no_show, session_cancelled | Única por (clase, socio); asistencia en `attended_at` |
+| class_consumptions | Consumo de una sesión del paquete (asistencia o penalización) | Único por reserva; **triggers: no se modifica ni borra** |
+| membership_plan_activities | Actividades que incluye cada plan (vacío = todas) | — |
+| members.booking_blocked_until | Suspensión de reservas por inasistencias | — |
+
+## 4. Modelo global (fases 5–6, vista de alto nivel)
 
 ```mermaid
 erDiagram

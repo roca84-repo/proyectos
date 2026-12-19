@@ -24,8 +24,13 @@ $type = old('duration_type', $plan['duration_type'] ?? 'monthly');
       </select></div>
     <?= ui_field('duration_days', 'Duración en días', $plan['duration_days'] ?? '', ['type' => 'number', 'min' => 1, 'help' => 'Para personalizada, y caducidad de paquetes (vacío = no caduca).']) ?>
     <?= ui_field('access_limit', 'Número de accesos', $plan['access_limit'] ?? '', ['type' => 'number', 'min' => 1, 'help' => 'Vacío = ilimitados.']) ?>
-    <?= ui_field('session_limit', 'Número de sesiones/clases', $plan['session_limit'] ?? '', ['type' => 'number', 'min' => 1, 'help' => 'Se usa en clases (Fase 4).']) ?>
-    <?= ui_field('included_classes', 'Clases incluidas', $plan['included_classes'] ?? '', ['wrap' => 'sm:col-span-4', 'placeholder' => 'Ej. Spinning, Yoga', 'help' => 'Referencia para el módulo de clases (Fase 4).']) ?>
+    <?= ui_field('session_limit', 'Número de sesiones/clases', $plan['session_limit'] ?? '', ['type' => 'number', 'min' => 1, 'help' => 'Para paquetes de clases: cada asistencia (o penalización) descuenta una.']) ?>
+    <?php if ($activities): ?>
+      <?= ui_checks('activity_ids', 'Clases que puede reservar (sin marcar ninguna = todas)', array_column($activities, 'name', 'id'), $planActivities, ['wrap' => 'sm:col-span-4']) ?>
+    <?php else: ?>
+      <p class="text-sm text-slate-500 sm:col-span-4">Cuando crees actividades en <a class="link" href="<?= e(url('/app/classes/setup')) ?>">Clases</a> podrás elegir aquí cuáles incluye el plan. Por ahora incluye todas.</p>
+    <?php endif ?>
+    <input type="hidden" name="included_classes" value="<?= e($plan['included_classes'] ?? '') ?>">
   </section>
   <section class="card space-y-4">
     <h2 class="card-title">Restricciones</h2>

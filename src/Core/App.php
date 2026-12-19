@@ -125,7 +125,7 @@ final class App
         done:
         $auth = $this->make(Auth::class);
         if (str_starts_with($req->path, '/api/') || str_starts_with($req->path, '/credencial')
-            || str_starts_with($req->path, '/registro') || str_starts_with($req->path, '/entrada')) {
+            || str_starts_with($req->path, '/registro') || str_starts_with($req->path, '/entrada') || str_starts_with($req->path, '/portal')) {
             // La API y la credencial pública no usan sesión ni cookies.
             unset($response->headers['X-Session-Id']);
             return $response;

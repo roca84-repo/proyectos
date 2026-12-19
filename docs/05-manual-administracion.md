@@ -159,3 +159,28 @@ Menú **Asistencias**: entradas por fecha, sucursal y socio; cambia *Mostrar* a 
 - **Personal del gimnasio:** es opcional. Para hacerla obligatoria, en *Configuración* marca «Exigir verificación en dos pasos a los roles marcados»; aplica a los roles que la tengan marcada (propietario y gerente por defecto, editable en *Roles*).
 - **Superadministradores:** se decide en *Panel SaaS → Ajustes*.
 - Quien no está obligado puede activarla o desactivarla en *Mi cuenta → Verificación en dos pasos* (para desactivarla se pide la contraseña).
+
+
+## Parte G · Clases y reservaciones (Fase 4)
+
+### Preparar (gerente)
+1. *Clases → Actividades y reglas*: crea las actividades (CrossFit, Spinning, Yoga…) con su color, cupo y duración, y los instructores.
+2. *Clases → Horarios*: crea cada horario semanal (día, hora, actividad, instructor, cupo, sucursal). La agenda se llena sola con 3 semanas de anticipación.
+3. *Planes de membresía*: en cada plan marca qué clases puede reservar (sin marcar = todas). Para paquetes de clases usa el tipo «Por sesiones» con el número de clases.
+4. *Actividades y reglas → Reglas de reservación*: anticipación, cancelación sin penalización, penalizaciones, inasistencias que suspenden reservas, lista de espera y asistencia automática.
+
+### Operar
+- **Agenda** (*Clases*): semana por sucursal con la ocupación de cada clase. Abre una clase para ver la lista.
+- **Reservar en recepción**: en la clase, busca al socio y pulsa **Reservar** (o **Lista de espera** si está llena). El sistema avisa si su plan no lo permite.
+- **Cancelar desde recepción** no aplica penalización.
+- **Asistencia**: el instructor marca **Asistió** desde una hora antes de la clase. Si el socio registró su entrada al gimnasio poco antes, ya aparece marcada.
+- Media hora después de terminar la clase, quien no asistió queda como **inasistencia** (y, si así lo configuraste, consume la sesión). Si acumula el límite de inasistencias, sus reservas desde el portal se suspenden; el gerente puede quitar la suspensión desde el expediente (*pestaña Clases*).
+- **Cancelar una clase** (con motivo) cancela todas sus reservas; avisa a los socios.
+- Reporte *Ocupación de clases* en Reportes.
+
+## Parte H · Portal del socio
+
+1. En el expediente del socio → *Acceso y asistencias* → **Generar enlace al portal** → **Enviar por WhatsApp**.
+2. El socio abre el enlace en su celular y puede agregarlo a su pantalla de inicio como una app.
+3. En el portal ve su membresía y vencimiento, su QR de acceso, reserva y cancela clases, consulta pagos y descarga recibos, ve sus asistencias y actualiza sus datos de contacto.
+4. Si el socio pierde el celular, genera un enlace nuevo: el anterior deja de funcionar.

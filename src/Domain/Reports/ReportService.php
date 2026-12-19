@@ -24,6 +24,7 @@ final class ReportService
         'renewals' => ['Renovaciones', 'Renovaciones registradas en el periodo.'],
         'profit' => ['Utilidad operativa estimada', 'Ingresos cobrados menos egresos, por mes.'],
         'attendance' => ['Asistencias', 'Entradas por día y sucursal, con socios distintos y accesos rechazados.'],
+        'classes' => ['Ocupación de clases', 'Por actividad: clases, lugares, reservas, asistencias, inasistencias y ocupación.'],
         'inactivity' => ['Socios sin asistir', 'Socios con membresía vigente que no han venido en el periodo.'],
     ];
 
@@ -76,6 +77,7 @@ final class ReportService
             'profit' => $this->profit($f),
             'attendance' => $this->attendance($f),
             'inactivity' => $this->inactivity($f),
+            'classes' => $this->classes($f),
             default => throw new \App\Core\HttpException(404),
         };
     }
@@ -338,6 +340,45 @@ final class ReportService
         return ['columns' => ['Día', 'Sucursal', 'Entradas', 'Socios distintos', 'Autorizadas manualmente', 'Rechazos / revisión'],
             'rows' => array_map(fn ($r) => [local_date($r['day']), $r['branch'], (int) $r['entries'], (int) $r['members'], (int) $r['manual'], (int) $r['rejected']], $rows),
             'totals' => ['Total', '', $t['entries'], '', $t['manual'], $t['rejected']]];
+    }
+
+    private function classes(array $f): array
+    {
+        [$a, $b] = $this->utc($f['from'], $f['to']);
+        $p = ['a' => $a, 'b' => $b];
+        $br = $this->branchSql('s.branch_id', $f, $p);
+        $rows = $this->t->all("SELECT a.name AS activity, COUNT(DISTINCT s.id) AS sessions, SUM(s.capacity) AS seats,
+                (SELECT COUNT(*) FROM class_bookings k JOIN class_sessions x ON x.id = k.session_id WHERE x.activity_id = a.id AND x.organization_id = :org2 AND x.status = 'scheduled'
+                    AND x.starts_at BETWEEN :a2 AND :b2 AND k.status IN ('booked','attended','no_show')) AS booked,
+                (SELECT COUNT(*) FROM class_bookings k JOIN class_sessions x ON x.id = k.session_id WHERE x.activity_id = a.id AND x.organization_id = :org3 AND x.status = 'scheduled'
+                    AND x.starts_at BETWEEN :a3 AND :b3 AND k.status = 'attended') AS attended,
+                (SELECT COUNT(*) FROM class_bookings k JOIN class_sessions x ON x.id = k.session_id WHERE x.activity_id = a.id AND x.organization_id = :org4 AND x.status = 'scheduled'
+                    AND x.starts_at BETWEEN :a4 AND :b4 AND k.status = 'no_show') AS no_show
+            FROM class_sessions s JOIN activities a ON a.id = s.activity_id
+            WHERE s.organization_id = :org AND s.status = 'scheduled' AND s.starts_at BETWEEN :a AND :b $br GROUP BY a.id, a.name ORDER BY a.name",
+            $p + ['org2' => tenant()->id(), 'org3' => tenant()->id(), 'org4' => tenant()->id(), 'a2' => $a, 'b2' => $b, 'a3' => $a, 'b3' => $b, 'a4' => $a, 'b4' => $b]);
+        $t = ['sessions' => 0, 'seats' => 0, 'booked' => 0, 'attended' => 0, 'no_show' => 0];
+        $out = [];
+        foreach ($rows as $r) {
+            foreach ($t as $k => $_) {
+                $t[$k] += (int) $r[$k];
+            }
+            $out[] = [$r['activity'], (int) $r['sessions'], (int) $r['seats'], (int) $r['booked'], (int) $r['attended'], (int) $r['no_show'],
+                $r['seats'] ? round($r['booked'] / $r['seats'] * 100) . '%' : '—'];
+        }
+        return ['columns' => ['Actividad', 'Clases', 'Lugares', 'Reservas', 'Asistencias', 'Inasistencias', 'Ocupación'], 'rows' => $out,
+            'totals' => ['Total', $t['sessions'], $t['seats'], $t['booked'], $t['attended'], $t['no_show'], $t['seats'] ? round($t['booked'] / $t['seats'] * 100) . '%' : '—']];
+    }
+
+    /** Clases de hoy para el dashboard. */
+    public function classesToday(?int $branchId): array
+    {
+        [$a, $b] = $this->utc(today_local(), today_local());
+        $p = ['a' => $a, 'b' => $b];
+        $br = $this->branchSql('s.branch_id', $branchId ? ['branch_id' => $branchId] : [], $p);
+        $r = $this->t->one("SELECT COUNT(*) AS sessions, COALESCE(SUM(s.capacity), 0) AS seats, COALESCE(SUM(s.booked_count), 0) AS booked
+            FROM class_sessions s WHERE s.organization_id = :org AND s.status = 'scheduled' AND s.starts_at BETWEEN :a AND :b $br", $p);
+        return ['sessions' => (int) $r['sessions'], 'seats' => (int) $r['seats'], 'booked' => (int) $r['booked']];
     }
 
     private function inactivity(array $f): array
