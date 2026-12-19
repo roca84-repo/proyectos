@@ -124,7 +124,8 @@ Reportes → elige uno, filtra por periodo, sucursal, método o usuario y export
 2. Sube el logotipo en *Configuración* y, en **Personalizar**, la foto de fondo, el título, la instrucción, el color y cada cuántos segundos cambia el código (15 a 120; 30 recomendado).
 3. Abre la pantalla en la tablet o televisión con **Abrir pantalla** (o desde *Recepción → Pantalla de registro*) y pulsa **Pantalla completa**. No necesita que nadie inicie sesión; la dirección es secreta: no la compartas.
 4. El socio tiene dos formas de registrarse:
-   - **Con su celular:** abre la cámara y apunta al código. Si alguna vez abrió su credencial digital en ese teléfono, solo toca «Soy Ana · Registrar mi entrada»; si no, escribe su teléfono.
+   - **Con su celular:** abre la cámara y apunta al código. **La primera vez** escribe su número de teléfono y ese celular queda asociado; **las siguientes veces solo escanea** y la entrada se registra sola. Si abrió antes su credencial digital en ese teléfono, tampoco necesita escribir el número. Si alguien más usa ese celular, toca «¿No eres …? Usar este teléfono con otro número».
+   - Los teléfonos asociados aparecen en el expediente del socio (pestaña *Acceso y asistencias*), donde recepción puede **Desvincular** uno (por ejemplo, si el socio cambió de celular o lo perdió).
    - **Sin celular:** toca «¿Sin celular? Escribe tu teléfono» en la pantalla y teclea sus 10 dígitos. Si el teléfono es de varios socios (familia), elige su nombre.
 5. La pantalla muestra en grande «¡Bienvenido!» con el nombre, o «Pasa a recepción» si hay algo pendiente. Por privacidad la pantalla nunca muestra adeudos ni motivos: recepción los ve en *Asistencias*.
 6. Una foto del código no sirve: cambia cada pocos segundos. Si una tablet se pierde, **Desactiva** la pantalla y crea otra.
@@ -151,3 +152,10 @@ Menú **Asistencias**: entradas por fecha, sucursal y socio; cambia *Mostrar* a 
 
 ### Torniquetes y otros dispositivos
 *Configuración → API y dispositivos* → nombre, sucursal y permisos → **Crear llave**. Copia la llave (se muestra una sola vez) y entrégala a quien instale el dispositivo junto con la dirección `/api/docs`. Si un dispositivo se pierde o se reemplaza, **Revoca** su llave.
+
+
+## Parte F · Verificación en dos pasos (configurable)
+
+- **Personal del gimnasio:** es opcional. Para hacerla obligatoria, en *Configuración* marca «Exigir verificación en dos pasos a los roles marcados»; aplica a los roles que la tengan marcada (propietario y gerente por defecto, editable en *Roles*).
+- **Superadministradores:** se decide en *Panel SaaS → Ajustes*.
+- Quien no está obligado puede activarla o desactivarla en *Mi cuenta → Verificación en dos pasos* (para desactivarla se pide la contraseña).

@@ -26,6 +26,8 @@ $edit = can('settings.update');
       <?= ui_checks('duplicate_rules', 'Avisar de posibles socios duplicados por', ['phone' => 'Teléfono o WhatsApp', 'email' => 'Correo', 'name_birth' => 'Nombre + fecha de nacimiento'], $dr, ['wrap' => 'sm:col-span-2']) ?>
       <?= ui_field('duplicate_entry_minutes', 'Minutos para considerar una entrada repetida', (json_decode((string) $org['settings'], true) ?: [])['duplicate_entry_minutes'] ?? 10,
           ['type' => 'number', 'min' => 0, 'max' => 240, 'help' => 'Si el socio vuelve a pasar dentro de este tiempo no se descuenta otra visita.']) ?>
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="require_mfa" value="1" class="checkbox mt-0.5" <?= !empty((json_decode((string) $org['settings'], true) ?: [])['require_mfa']) ? 'checked' : '' ?>>
+        <span>Exigir verificación en dos pasos a los roles marcados (propietario y gerentes por defecto)<span class="help block">Si está desactivada, cada usuario decide si la activa en «Mi cuenta». Recomendada para quien maneja caja y pagos.</span></span></label>
       <div><span class="label">Moneda</span><p class="py-2 text-sm"><?= e($org['currency']) ?> <span class="text-slate-500">(la define el administrador del servicio)</span></p></div>
     </fieldset>
     <?php if ($edit): ?><button class="btn btn-primary" type="submit">Guardar cambios</button><?php endif ?>

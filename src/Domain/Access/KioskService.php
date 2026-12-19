@@ -227,14 +227,55 @@ final class KioskService
             ORDER BY first_name LIMIT 6", ['p' => $digits, 'p2' => $digits]);
     }
 
-    /** Socio identificado por la credencial abierta antes en ese teléfono (cookie). */
-    public function memberFromDevice(?string $credentialToken, int $orgId): ?array
+    /**
+     * Socio identificado en este teléfono: por el teléfono asociado (cookie gc_dev)
+     * o por la credencial digital abierta antes (cookie gc_cred).
+     */
+    public function memberFromDevice(?string $credentialToken, int $orgId, ?string $deviceToken = null): ?array
     {
+        if ($deviceToken && preg_match('/^[a-f0-9]{48}$/', $deviceToken)) {
+            $m = $this->db->one("SELECT m.id, m.first_name, m.last_name, m.member_number, d.id AS device_id FROM member_devices d JOIN members m ON m.id = d.member_id
+                WHERE d.token_hash = ? AND d.revoked_at IS NULL AND d.organization_id = ?", [hash('sha256', $deviceToken), $orgId]);
+            if ($m) {
+                $this->db->update('member_devices', ['last_used_at' => Database::now()], ['id' => $m['device_id']]);
+                return $m;
+            }
+        }
         if (!$credentialToken || !preg_match('/^[a-f0-9]{48}$/', $credentialToken)) {
             return null;
         }
         return $this->db->one("SELECT m.id, m.first_name, m.last_name, m.member_number FROM member_access_links l JOIN members m ON m.id = l.member_id
             WHERE l.token_hash = ? AND l.revoked_at IS NULL AND l.organization_id = ?", [hash('sha256', $credentialToken), $orgId]);
+    }
+
+    /** Asocia este teléfono al socio. Regresa el secreto para la cookie (solo se guarda su hash). */
+    public function linkDevice(int $orgId, int $memberId, string $userAgent): string
+    {
+        $token = bin2hex(random_bytes(24));
+        $this->db->insert('member_devices', ['organization_id' => $orgId, 'member_id' => $memberId, 'token_hash' => hash('sha256', $token),
+            'label' => self::deviceLabel($userAgent), 'created_at' => Database::now(), 'last_used_at' => Database::now()]);
+        return $token;
+    }
+
+    /** "No soy yo": desasocia el teléfono. */
+    public function unlinkDevice(?string $deviceToken): void
+    {
+        if ($deviceToken && preg_match('/^[a-f0-9]{48}$/', $deviceToken)) {
+            $this->db->query('UPDATE member_devices SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL', [Database::now(), hash('sha256', $deviceToken)]);
+        }
+    }
+
+    public static function deviceLabel(string $ua): string
+    {
+        $os = match (true) {
+            str_contains($ua, 'iPhone') => 'iPhone', str_contains($ua, 'iPad') => 'iPad', str_contains($ua, 'Android') => 'Android',
+            str_contains($ua, 'Windows') => 'Windows', str_contains($ua, 'Mac OS') => 'Mac', default => 'Teléfono',
+        };
+        $br = match (true) {
+            str_contains($ua, 'SamsungBrowser') => 'Samsung Internet', str_contains($ua, 'Edg') => 'Edge', str_contains($ua, 'CriOS') || str_contains($ua, 'Chrome') => 'Chrome',
+            str_contains($ua, 'Firefox') || str_contains($ua, 'FxiOS') => 'Firefox', str_contains($ua, 'Safari') => 'Safari', default => '',
+        };
+        return trim("$os $br");
     }
 
     /**
@@ -257,7 +298,7 @@ final class KioskService
         if (count($matches) > 1) {
             return ['choose' => array_map(fn ($m) => ['id' => (int) $m['id'], 'name' => $m['first_name'] . ' ' . mb_substr((string) $m['last_name'], 0, 1) . '.'], $matches)];
         }
-        return $this->checkinMember($k, (int) $matches[0]['id'], $method);
+        return $this->checkinMember($k, (int) $matches[0]['id'], $method) + ['member_id' => (int) $matches[0]['id']];
     }
 
     public function checkinMember(array $k, int $memberId, string $method): array

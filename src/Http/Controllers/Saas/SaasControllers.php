@@ -353,3 +353,22 @@ final class AuditController extends Controller
         ]);
     }
 }
+
+/** Ajustes de la plataforma. */
+final class PlatformSettingsController extends Controller
+{
+    public function index(Request $r): Response
+    {
+        return view('saas/settings', ['superadmin_mfa' => db()->value("SELECT value FROM platform_settings WHERE name = 'superadmin_mfa'") === '1']);
+    }
+
+    public function update(Request $r): Response
+    {
+        $value = $r->input('superadmin_mfa') ? '1' : '0';
+        db()->query('INSERT INTO platform_settings (name, value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)',
+            ['superadmin_mfa', $value, \App\Core\Database::now()]);
+        app()->audit()->log('platform.settings_updated', null, null, null, ['superadmin_mfa' => $value === '1']);
+        flash('success', 'Ajustes guardados.');
+        return redirect('/saas/settings');
+    }
+}

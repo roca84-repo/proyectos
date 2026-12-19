@@ -282,7 +282,18 @@ $canDiscount = can('discounts.authorize');
       </div>
     <?php endif ?>
   </section>
-  <section class="card p-0 lg:col-span-2">
+  <section class="card">
+    <h2 class="card-title">Teléfonos asociados</h2>
+    <p class="mt-1 text-sm text-slate-600">Con un teléfono asociado, el socio solo escanea la pantalla de registro para entrar. Se asocia la primera vez que escribe su número.</p>
+    <ul class="mt-3 divide-y divide-slate-100 text-sm">
+      <?php foreach ($devices as $dv): ?>
+        <li class="flex items-center justify-between gap-2 py-2"><span><?= e($dv['label'] ?: 'Teléfono') ?><span class="block text-xs text-slate-500">Desde <?= e(local_dt($dv['created_at'], 'd/m/Y')) ?> · último uso <?= e(local_dt($dv['last_used_at'])) ?></span></span>
+          <?php if (can('members.update')): ?><?= ui_post_button("/app/members/{$member['id']}/devices/{$dv['id']}/revoke", 'Desvincular', '¿Desvincular este teléfono? El socio deberá escribir su número la próxima vez.', 'btn btn-danger-soft btn-sm') ?><?php endif ?></li>
+      <?php endforeach ?>
+      <?php if (!$devices): ?><li class="py-2 text-slate-500">Ninguno todavía.</li><?php endif ?>
+    </ul>
+  </section>
+  <section class="card p-0 lg:col-span-3">
     <div class="flex items-center justify-between px-5 pt-5"><h2 class="card-title">Últimos accesos</h2>
       <?php if (can('access.view')): ?><a class="text-sm font-medium text-brand-700 hover:underline" href="<?= e(url('/app/attendance?result=all&member_id=' . $member['id'] . '&from=' . (new DateTimeImmutable(today_local()))->modify('-1 year')->format('Y-m-d'))) ?>">Ver todo</a><?php endif ?></div>
     <div class="table-wrap"><table class="table text-sm">

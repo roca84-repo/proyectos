@@ -15,7 +15,7 @@ $all = $editing && $role['is_locked'];
     <?= ui_field('description', 'Descripción', $role['description'] ?? '', ['maxlength' => 255]) ?>
     <label class="flex items-center gap-2 text-sm sm:col-span-2">
       <input type="checkbox" name="requires_mfa" value="1" class="checkbox" <?= old('requires_mfa', $role['requires_mfa'] ?? 0) ? 'checked' : '' ?>>
-      Exigir verificación en dos pasos a quien tenga este rol
+      Exigir verificación en dos pasos a quien tenga este rol (solo si la empresa la activa en Configuración)
     </label>
   </fieldset>
   <fieldset class="card p-0" <?= $readonly ? 'disabled' : '' ?>>

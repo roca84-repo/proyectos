@@ -4,7 +4,7 @@ App\Core\View::extend('layouts/app', ['title' => $editing ? 'Editar usuario' : '
     'breadcrumbs' => [['Usuarios', '/app/users'], [$editing ? $user['name'] : 'Nuevo', null]]]);
 $roleOptions = [];
 foreach ($roles as $r) {
-    $roleOptions[$r['id']] = $r['name'] . ($r['requires_mfa'] ? ' · requiere dos pasos' : '');
+    $roleOptions[$r['id']] = $r['name'] . ($r['requires_mfa'] ? ' · dos pasos si la empresa la exige' : '');
 }
 ?>
 <div class="page-header">

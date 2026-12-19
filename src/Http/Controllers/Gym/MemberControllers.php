@@ -70,6 +70,7 @@ final class MemberController extends GymController
                 (SELECT CAST(id AS CHAR) FROM member_memberships WHERE member_id = :m2))) ORDER BY a.id DESC LIMIT 40", ['m' => (string) $id, 'm2' => $id]) : [],
             'plans' => $ms->plans(true),
             'credential' => $this->service(\App\Domain\Access\AccessService::class)->activeLink($id),
+            'devices' => $this->t()->all('SELECT * FROM member_devices WHERE organization_id = :org AND member_id = :m AND revoked_at IS NULL ORDER BY id DESC', ['m' => $id]),
             'accessEvents' => $this->t()->all('SELECT e.*, b.name AS branch_name FROM access_events e JOIN branches b ON b.id = e.branch_id
                 WHERE e.organization_id = :org AND e.member_id = :m ORDER BY e.id DESC LIMIT 30', ['m' => $id]),
             'tab' => $r->input('tab', 'resumen'),

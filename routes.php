@@ -161,6 +161,7 @@ return function (Router $r): void {
             $r->get('/attendance', [Gym\AttendanceController::class, 'index'], ['can:access.view']);
             $r->get('/attendance/export', [Gym\AttendanceController::class, 'export'], ['can:reports.export']);
             $r->post('/members/{id}/credential', [Gym\MemberCredentialController::class, 'create'], ['can:members.update']);
+            $r->post('/members/{id}/devices/{device}/revoke', [Gym\MemberCredentialController::class, 'revokeDevice'], ['can:members.update']);
             $r->post('/members/{id}/credential/revoke', [Gym\MemberCredentialController::class, 'revoke'], ['can:members.update']);
             $r->get('/settings/kiosks', [Gym\KioskAdminController::class, 'index'], ['can:settings.update']);
             $r->post('/settings/kiosks', [Gym\KioskAdminController::class, 'store'], ['can:settings.update']);
@@ -192,6 +193,9 @@ return function (Router $r): void {
             $r->get('/organizations/{id}/edit', [Saas\OrganizationController::class, 'edit']);
             $r->post('/organizations/{id}', [Saas\OrganizationController::class, 'update']);
             $r->post('/organizations/{id}/override', [Saas\OrganizationController::class, 'override']);
+
+            $r->get('/settings', [Saas\PlatformSettingsController::class, 'index']);
+            $r->post('/settings', [Saas\PlatformSettingsController::class, 'update']);
 
             $r->get('/plans', [Saas\PlanController::class, 'index']);
             $r->get('/plans/create', [Saas\PlanController::class, 'create']);

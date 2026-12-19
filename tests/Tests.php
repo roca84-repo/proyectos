@@ -133,12 +133,16 @@ final class AuthTest extends TestCase
         $id = Fixtures::staff($this->app, Fixtures::$f['orgA'], Fixtures::$f['branchA'], 'gerente@a.test', 'manager');
         $c = $this->client();
         $c->login('gerente@a.test', Fixtures::PASS);
-        $this->assertRedirect('/account/mfa', $c->get('/app/users'), 'Gerente sin MFA es enviado a configurarlo');
+        $this->assertStatus(200, $c->get('/app/users'), 'Sin la opción activada, la verificación en dos pasos es voluntaria');
+        $orgSettings = (string) $this->db->value('SELECT settings FROM organizations WHERE id = ?', [Fixtures::$f['orgA']]);
+        $this->db->update('organizations', ['settings' => json_encode(['require_mfa' => true] + (json_decode($orgSettings, true) ?: []))], ['id' => Fixtures::$f['orgA']]);
+        $this->assertRedirect('/account/mfa', $c->get('/app/users'), 'Con la opción activada, el gerente sin MFA es enviado a configurarlo');
         $this->assertStatus(200, $c->get('/account/mfa'), 'Pantalla de configuración disponible');
         $secret = json_decode((string) $this->db->value('SELECT payload FROM sessions WHERE id = ?', [$c->sessionId]), true)['mfa.setup_secret'];
         $c->post('/account/mfa/confirm', ['code' => Totp::code($secret, intdiv(time(), 30))]);
         $this->assertTrue($this->db->value('SELECT mfa_enabled_at FROM users WHERE id = ?', [$id]) !== null, 'MFA activado');
         $this->assertStatus(200, $c->get('/app/users'), 'Ya puede operar');
+        $this->db->update('organizations', ['settings' => $orgSettings], ['id' => Fixtures::$f['orgA']]);
     }
 
     public function testCsrfRequired(): void
@@ -461,7 +465,7 @@ final class SaasTest extends TestCase
         $this->assertSame('Centro', $this->db->value('SELECT name FROM branches WHERE organization_id = ?', [$org['id']]), 'Sucursal inicial');
         $c = $this->client();
         $c->login('ana@nuevo.test', 'AnaClave12345');
-        $this->assertRedirect('/account/mfa', $c->get('/app'), 'La propietaria nueva debe activar MFA');
+        $this->assertStatus(200, $c->get('/app'), 'La propietaria nueva entra sin verificación obligatoria (es configurable)');
     }
 
     public function testRenewalAndPlanChangeKeepHistory(): void

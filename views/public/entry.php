@@ -31,7 +31,16 @@ $colors = ['green' => 'bg-green-600', 'yellow' => 'bg-amber-500', 'red' => 'bg-r
       <p class="mt-1 text-xl font-semibold"><?= e($result['color'] === 'green' ? ($result['result'] === 'duplicate' ? 'Tu entrada ya estaba registrada' : '¡Entrada registrada!') : 'Pasa a recepción') ?></p>
     </div>
     <ul class="mt-4 space-y-1 text-slate-700"><?php foreach ($result['reasons'] as $why): ?><li>• <?= e($why) ?></li><?php endforeach ?></ul>
+    <?php if (!empty($just_linked)): ?>
+      <p class="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-800">Listo: este teléfono quedó asociado a tu cuenta. La próxima vez solo escanea el código de la pantalla.</p>
+    <?php endif ?>
     <p class="mt-4 text-sm text-slate-500">Ya puedes cerrar esta página.</p>
+    <?php if (!empty($linked)): ?>
+      <form method="post" action="<?= e(url('/entrada')) ?>" class="mt-4 border-t border-slate-100 pt-3">
+        <input type="hidden" name="pass" value="<?= e($pass) ?>"><input type="hidden" name="mode" value="forget">
+        <button class="text-sm font-medium text-slate-500 underline">¿No eres <?= e($result['name']) ?>? Usar este teléfono con otro número</button>
+      </form>
+    <?php endif ?>
 
   <?php elseif (!empty($choose)): ?>
     <h1 class="text-2xl font-bold">¿Quién eres?</h1>
@@ -48,22 +57,15 @@ $colors = ['green' => 'bg-green-600', 'yellow' => 'bg-amber-500', 'red' => 'bg-r
   <?php else: ?>
     <h1 class="text-2xl font-bold">Registra tu entrada</h1>
     <?php if (!empty($form_error)): ?><p class="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert"><?= e($form_error) ?></p><?php endif ?>
-    <?php if (!empty($member)): ?>
-      <form method="post" action="<?= e(url('/entrada')) ?>" class="mt-4">
-        <input type="hidden" name="pass" value="<?= e($pass) ?>"><input type="hidden" name="mode" value="device">
-        <button class="k-accent w-full rounded-2xl px-5 py-5 text-xl font-bold text-white hover:brightness-110">Soy <?= e($member['first_name']) ?> · Registrar mi entrada</button>
-      </form>
-      <?php if ($allow_phone): ?><p class="mt-5 text-sm text-slate-500">¿No eres <?= e($member['first_name']) ?>? Escribe tu teléfono:</p><?php endif ?>
-    <?php else: ?>
-      <p class="mt-1 text-slate-600"><?= $allow_phone ? 'Escribe el teléfono que registraste en el gimnasio.' : 'Abre primero tu credencial digital en este teléfono (te la envían de recepción) y vuelve a escanear.' ?></p>
-    <?php endif ?>
+    <?php if (!empty($forgotten)): ?><p class="mt-3 rounded-xl bg-slate-100 p-3 text-sm text-slate-700">Este teléfono ya no está asociado. Escribe tu número para registrarte.</p><?php endif ?>
+    <p class="mt-1 text-slate-600"><?= $allow_phone ? 'Escribe el teléfono que registraste en el gimnasio. Solo se pide la primera vez: después basta con escanear.' : 'Abre primero tu credencial digital en este teléfono (te la envían de recepción) y vuelve a escanear.' ?></p>
     <?php if ($allow_phone): ?>
       <form method="post" action="<?= e(url('/entrada')) ?>" class="mt-3">
         <input type="hidden" name="pass" value="<?= e($pass) ?>">
         <label class="sr-only" for="phone">Teléfono a 10 dígitos</label>
         <input id="phone" name="phone" class="input py-4 text-center font-mono text-2xl tracking-widest" inputmode="numeric" autocomplete="tel-national"
-          pattern="[0-9 ]{10,14}" maxlength="14" required placeholder="10 dígitos" <?= empty($member) ? 'autofocus' : '' ?>>
-        <button class="<?= empty($member) ? 'k-accent text-white' : 'bg-slate-100 text-slate-900' ?> mt-3 w-full rounded-2xl px-5 py-4 text-lg font-bold">Registrar entrada</button>
+          pattern="[0-9 ]{10,14}" maxlength="14" required placeholder="10 dígitos" autofocus>
+        <button class="k-accent text-white mt-3 w-full rounded-2xl px-5 py-4 text-lg font-bold">Registrar entrada</button>
       </form>
     <?php endif ?>
   <?php endif ?>

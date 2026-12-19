@@ -222,6 +222,7 @@ final class KioskController extends Controller
         $phone = (string) ($r->body['phone'] ?? '');
         try {
             $res = $this->svc()->checkinByPhone($k, $phone, (int) ($r->body['member_id'] ?? 0) ?: null, 'kiosk');
+            unset($res['member_id']);
         } catch (\DomainException $e) {
             return self::json(['error' => $e->getMessage()], 422);
         }
@@ -251,8 +252,13 @@ final class KioskController extends Controller
             return $this->entryView(['error' => $open['error']], null, 410);
         }
         $k = $open['kiosk'];
-        $member = $this->svc()->memberFromDevice($r->cookie('gc_cred'), (int) $k['organization_id']);
-        return $this->entryView(['pass' => $open['pass'], 'member' => $member, 'allow_phone' => (bool) $k['allow_phone']], $k);
+        $member = $this->svc()->memberFromDevice($r->cookie('gc_cred'), (int) $k['organization_id'], $r->cookie('gc_dev'));
+        if ($member) {
+            // Teléfono ya asociado: escanear basta, la entrada se registra de inmediato.
+            $res = $this->svc()->checkinMember($k, (int) $member['id'], 'self');
+            return $this->entryView(['result' => $res, 'pass' => $open['pass'], 'linked' => true], $k);
+        }
+        return $this->entryView(['pass' => $open['pass'], 'allow_phone' => (bool) $k['allow_phone']], $k);
     }
 
     public function entryConfirm(Request $r): Response
@@ -263,15 +269,18 @@ final class KioskController extends Controller
             return $this->entryView(['error' => 'Pasó demasiado tiempo. Vuelve a escanear el código de la pantalla.'], null, 410);
         }
         $pass = (string) $r->input('pass');
-        $member = $this->svc()->memberFromDevice($r->cookie('gc_cred'), (int) $k['organization_id']);
+        if ($r->input('mode') === 'forget') {
+            $this->svc()->unlinkDevice($r->cookie('gc_dev'));
+            $res = $this->entryView(['pass' => $pass, 'allow_phone' => (bool) $k['allow_phone'], 'forgotten' => true], $k);
+            $res->cookie('gc_dev', '', -3600);
+            $res->cookie('gc_cred', '', -3600);
+            return $res;
+        }
+        if (!$k['allow_phone']) {
+            return $this->entryView(['pass' => $pass, 'form_error' => 'Abre primero tu credencial digital en este teléfono.', 'allow_phone' => false], $k, 422);
+        }
         try {
-            if ($r->input('mode') === 'device' && $member) {
-                $res = $this->svc()->checkinMember($k, (int) $member['id'], 'self');
-            } elseif ($k['allow_phone']) {
-                $res = $this->svc()->checkinByPhone($k, (string) $r->input('phone', ''), (int) $r->input('member_id') ?: null, 'self');
-            } else {
-                $res = ['error' => 'Abre primero tu credencial digital en este teléfono.'];
-            }
+            $res = $this->svc()->checkinByPhone($k, (string) $r->input('phone', ''), (int) $r->input('member_id') ?: null, 'self');
         } catch (\DomainException $e) {
             $res = ['error' => $e->getMessage()];
         }
@@ -279,9 +288,12 @@ final class KioskController extends Controller
             return $this->entryView(['pass' => $pass, 'choose' => $res['choose'], 'phone' => (string) $r->input('phone'), 'allow_phone' => true], $k);
         }
         if (isset($res['error'])) {
-            return $this->entryView(['pass' => $pass, 'form_error' => $res['error'], 'member' => $member, 'allow_phone' => (bool) $k['allow_phone']], $k, 422);
+            return $this->entryView(['pass' => $pass, 'form_error' => $res['error'], 'allow_phone' => true], $k, 422);
         }
-        return $this->entryView(['result' => $res], $k);
+        // Primera vez: se asocia este teléfono al socio para que la próxima vez solo escanee.
+        $view = $this->entryView(['result' => $res, 'pass' => $pass, 'just_linked' => true], $k);
+        $view->cookie('gc_dev', $this->svc()->linkDevice((int) $k['organization_id'], (int) $res['member_id'], (string) ($r->server['HTTP_USER_AGENT'] ?? '')), 400 * 86400);
+        return $view;
     }
 
     private function entryView(array $data, ?array $k, int $status = 200): Response

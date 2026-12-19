@@ -206,6 +206,18 @@ final class MemberCredentialController extends GymController
         return redirect("/app/members/$id?tab=acceso");
     }
 
+    public function revokeDevice(Request $r, int $id, int $device): Response
+    {
+        $d = $this->t()->one('SELECT * FROM member_devices WHERE id = :d AND member_id = :m AND organization_id = :org', ['d' => $device, 'm' => $id]);
+        if (!$d) {
+            throw new \App\Core\HttpException(404);
+        }
+        $this->t()->update('member_devices', ['revoked_at' => \App\Core\Database::now()], ['id' => $device]);
+        app()->audit()->log('member.device_unlinked', 'member', $id, null, ['device' => $d['label']]);
+        flash('success', 'Teléfono desvinculado. La próxima vez el socio deberá escribir su número.');
+        return redirect("/app/members/$id?tab=acceso");
+    }
+
     public function revoke(Request $r, int $id): Response
     {
         $this->service(AccessService::class)->revokeLinks($id);

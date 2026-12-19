@@ -390,14 +390,63 @@ final class KioskTest extends Phase3Case
         $open = $this->raw('GET', '/credencial', ['t' => $cred]);
         $this->assertSame($cred, $open->cookies['gc_cred'][0] ?? null, 'Abrir la credencial recuerda el teléfono');
         $tok = $this->kiosk($a, $s['branch1']);
-        $page = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
-        $this->assertTrue(str_contains($page->body, 'Soy Lucia'), 'Reconoce al socio en su teléfono');
-        $res = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($page->body), 'mode' => 'device'], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
-        $this->assertTrue(str_contains($res->body, 'Lucia') && (str_contains($res->body, 'Entrada registrada') || str_contains($res->body, 'ya estaba registrada')), 'Registra con un toque');
+        $res = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
+        $this->assertTrue(str_contains($res->body, 'Lucia') && (str_contains($res->body, 'Entrada registrada') || str_contains($res->body, 'ya estaba registrada')), 'Con la credencial abierta antes, escanear basta');
         // Una cookie de otra empresa no identifica.
         $tokB = $this->kiosk($this->owner('b'), Fixtures::$f['branchB']);
         $pageB = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tokB)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
         $this->assertTrue(!str_contains($pageB->body, 'Lucia'), 'La credencial de A no sirve en la pantalla de B');
+    }
+
+    public function testPhoneTypedOnceThenScanOnly(): void
+    {
+        $s = $this->setup3();
+        $a = $this->owner('a');
+        $this->db->update('organizations', ['settings' => json_encode(['duplicate_entry_minutes' => 0])], ['id' => Fixtures::$f['orgA']]);
+        $this->db->update('members', ['phone' => '81 2222 3333'], ['id' => $s['visits']]);
+        $tok = $this->kiosk($a, $s['branch1']);
+        $ua = ['HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1'];
+        // Primera vez: escribe su teléfono y el teléfono queda asociado.
+        $page = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], $ua);
+        $this->assertTrue(str_contains($page->body, 'Solo se pide la primera vez'), 'Explica que el número se pide una sola vez');
+        $first = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($page->body), 'phone' => '8122223333'], $ua);
+        $dev = $first->cookies['gc_dev'][0] ?? '';
+        $this->assertTrue(strlen($dev) === 48 && str_contains($first->body, 'quedó asociado'), 'El teléfono queda asociado');
+        $row = $this->db->one('SELECT * FROM member_devices WHERE member_id = ? AND revoked_at IS NULL', [$s['visits']]);
+        $this->assertTrue($row && $row['token_hash'] === hash('sha256', $dev) && $row['label'] === 'iPhone Safari', 'Se guarda solo el hash y el tipo de teléfono');
+        // Siguiente vez: solo escanea.
+        $before = (int) $this->db->value('SELECT COUNT(*) FROM access_events WHERE member_id = ?', [$s['visits']]);
+        $second = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], $ua + ['HTTP_COOKIE' => 'gc_dev=' . $dev]);
+        $this->assertTrue(str_contains($second->body, 'Mario') && !str_contains($second->body, 'name="phone"'), 'Al escanear se registra sin escribir el número');
+        $this->assertSame($before + 1, (int) $this->db->value('SELECT COUNT(*) FROM access_events WHERE member_id = ?', [$s['visits']]), 'Se registró el intento');
+        // "No soy yo": desasocia.
+        $forget = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($second->body), 'mode' => 'forget'], ['HTTP_COOKIE' => 'gc_dev=' . $dev]);
+        $this->assertTrue(str_contains($forget->body, 'ya no está asociado') && (int) ($forget->cookies['gc_dev'][1] ?? 0) < 0, 'Se puede desasociar el teléfono');
+        $this->assertTrue((bool) $this->db->value('SELECT revoked_at FROM member_devices WHERE id = ?', [$row['id']]), 'Queda desvinculado');
+        // Recepción ve y desvincula teléfonos.
+        $this->raw('POST', '/entrada', [], ['pass' => $this->pass($forget->body), 'phone' => '8122223333'], $ua);
+        $d2 = (int) $this->db->value('SELECT id FROM member_devices WHERE member_id = ? AND revoked_at IS NULL', [$s['visits']]);
+        $this->assertTrue(str_contains($a->get("/app/members/{$s['visits']}?tab=acceso")->body, 'iPhone Safari'), 'El expediente muestra los teléfonos asociados');
+        $a->post("/app/members/{$s['visits']}/devices/$d2/revoke");
+        $this->assertTrue((bool) $this->db->value('SELECT revoked_at FROM member_devices WHERE id = ?', [$d2]), 'Recepción puede desvincular');
+        $this->db->update('organizations', ['settings' => json_encode(['duplicate_entry_minutes' => 10])], ['id' => Fixtures::$f['orgA']]);
+    }
+
+    public function testSuperadminMfaIsConfigurable(): void
+    {
+        $u = $this->db->one('SELECT * FROM users WHERE is_superadmin = 1 LIMIT 1');
+        $auth = $this->app->make(\App\Domain\Identity\Auth::class);
+        $this->assertTrue(!$auth->mfaRequired($u), 'Por defecto no se exige a superadministradores');
+        $this->db->query("INSERT INTO platform_settings (name, value, updated_at) VALUES ('superadmin_mfa', '1', NOW())");
+        $this->assertTrue($auth->mfaRequired($u), 'Se puede exigir desde Ajustes');
+        $this->db->query("DELETE FROM platform_settings WHERE name = 'superadmin_mfa'");
+        $sa = $this->as('super@test.test');
+        $this->assertStatus(200, $sa->get('/saas/settings'), 'Página de ajustes de la plataforma');
+        $sa->post('/saas/settings', ['superadmin_mfa' => '1']);
+        $this->assertSame('1', $this->db->value("SELECT value FROM platform_settings WHERE name = 'superadmin_mfa'"), 'Se guarda el ajuste');
+        $sa->post('/saas/settings', []);
+        $this->assertSame('0', $this->db->value("SELECT value FROM platform_settings WHERE name = 'superadmin_mfa'"), 'Se puede desactivar');
+        $this->assertStatus(403, $this->owner('a')->get('/saas/settings'), 'Un gimnasio no entra a los ajustes de la plataforma');
     }
 
     public function testKeypadSharedPhoneAndPrivacy(): void

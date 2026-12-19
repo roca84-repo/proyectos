@@ -18,6 +18,7 @@ $nav = $isSaas ? [
     ['/saas/plans', 'Planes', 'layers', true],
     ['/saas/tickets', 'Soporte', 'life', true],
     ['/saas/audit', 'Auditoría', 'list', true],
+    ['/saas/settings', 'Ajustes', 'settings', true],
 ] : [
     ['/app', 'Dashboard', 'home', can('dashboard.view')],
     ['—', 'Operación', '', true],

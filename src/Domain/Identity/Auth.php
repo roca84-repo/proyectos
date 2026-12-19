@@ -215,11 +215,20 @@ final class Auth
         ]);
     }
 
-    /** ¿Debe este usuario tener MFA? Superadmin o algún rol con requires_mfa. */
+    /**
+     * ¿Debe este usuario usar verificación en dos pasos? Es configurable:
+     *  - superadministradores: ajuste de la plataforma (Panel SaaS → Ajustes);
+     *  - personal del gimnasio: la empresa la activa en Configuración y aplica a los roles marcados.
+     * Quien no está obligado puede activarla voluntariamente en «Mi cuenta».
+     */
     public function mfaRequired(array $user): bool
     {
         if ($user['is_superadmin']) {
-            return true;
+            return $this->db->value("SELECT value FROM platform_settings WHERE name = 'superadmin_mfa'") === '1';
+        }
+        $settings = json_decode((string) $this->db->value('SELECT settings FROM organizations WHERE id = ?', [$user['organization_id']]), true) ?: [];
+        if (empty($settings['require_mfa'])) {
+            return false;
         }
         return (bool) $this->db->value(
             'SELECT 1 FROM role_user ru JOIN roles r ON r.id = ru.role_id WHERE ru.user_id = ? AND r.requires_mfa = 1 LIMIT 1',

@@ -13,7 +13,7 @@
         <td class="text-slate-600"><?= e($r['description'] ?? '') ?></td>
         <td><?= $r['is_locked'] ? 'Todos' : (int) $r['perms_count'] ?></td>
         <td><?= (int) $r['users_count'] ?></td>
-        <td><?= $r['requires_mfa'] ? ui_badge('Obligatoria', 'yellow') : '—' ?></td>
+        <td><?= $r['requires_mfa'] ? ui_badge('Si la empresa la exige', 'yellow') : '—' ?></td>
         <td class="whitespace-nowrap text-right">
           <a class="btn btn-secondary btn-sm" href="<?= e(url("/app/roles/{$r['id']}/edit")) ?>"><?= $r['is_locked'] || !can('roles.update') ? 'Ver' : 'Editar' ?></a>
           <?php if (!$r['is_system'] && can('roles.delete')): ?>
