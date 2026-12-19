@@ -122,6 +122,25 @@ try {
             $out("Invitación enviada a $email. El enlace para crear la contraseña vence en " . $app->config('security.password_reset_minutes') . ' minutos.');
             break;
 
+        case 'user:reset-link':
+            // Sin correo funcionando: escribe el enlace en un archivo privado (fuera de public/), visible solo
+            // desde el Administrador de archivos de cPanel. Vence en 60 minutos y es de un solo uso.
+            $email = strtolower($args[0] ?? '');
+            $user = $db()->one("SELECT * FROM users WHERE email = ? AND status = 'active'", [$email]);
+            if (!$user) {
+                $out('No existe un usuario activo con ese correo.');
+                exit(1);
+            }
+            $link = $app->make(\App\Domain\Identity\AccountService::class)->createResetLink($user, 60);
+            $file = $base . '/storage/app/private/enlace-acceso.txt';
+            @mkdir(dirname($file), 0750, true);
+            file_put_contents($file, "Enlace para crear la contraseña de $email (vence en 60 minutos, un solo uso):\n$link\n\nBorra este archivo después de usarlo.\n");
+            @chmod($file, 0600);
+            $app->audit()->log('user.reset_link_generated', 'user', $user['id'], null, ['via' => 'console'],
+                organizationId: $user['organization_id'] ? (int) $user['organization_id'] : null, origin: 'console');
+            $out('Enlace escrito en storage/app/private/enlace-acceso.txt');
+            break;
+
         case 'schedule:run':
             // Lo llama el cron de cPanel cada minuto.
             foreach ($tasks as $name => [$every, $fn]) {
@@ -165,6 +184,7 @@ try {
   seed                    Catálogo de permisos y planes SaaS (idempotente)
   seed:demo               Datos de prueba (no en producción)
   superadmin:create       Crea un superadministrador (pide contraseña)
+  user:reset-link correo  Deja un enlace de acceso en storage/app/private (si el correo no funciona)
   superadmin:invite       Crea un superadministrador y le envía enlace para su contraseña
   schedule:run            Tareas programadas (cron cada minuto)
   queue:work [seg]        Procesa la cola

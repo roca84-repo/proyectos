@@ -116,13 +116,8 @@ final class AccountService
         if (!$user) {
             return;
         }
-        $token = bin2hex(random_bytes(32));
         $minutes = (int) app()->config('security.password_reset_minutes');
-        $this->db->query(
-            'REPLACE INTO password_reset_tokens (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)',
-            [$user['id'], hash('sha256', $token), gmdate('Y-m-d H:i:s', time() + $minutes * 60), Database::now()]
-        );
-        $link = url('/reset-password?email=' . rawurlencode($user['email']) . '&token=' . $token);
+        $link = $this->createResetLink($user, $minutes);
         app()->make(Mailer::class)->send(
             $user['email'],
             'Restablece tu contraseña de ' . app()->config('name'),
@@ -130,6 +125,17 @@ final class AccountService
         );
         app()->audit()->log('user.password_reset_requested', 'user', $user['id'],
             organizationId: $user['organization_id'] ? (int) $user['organization_id'] : null, userId: (int) $user['id']);
+    }
+
+    /** Genera un enlace de un solo uso para definir contraseña (reemplaza cualquier enlace anterior). */
+    public function createResetLink(array $user, int $minutes): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->db->query(
+            'REPLACE INTO password_reset_tokens (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)',
+            [$user['id'], hash('sha256', $token), gmdate('Y-m-d H:i:s', time() + $minutes * 60), Database::now()]
+        );
+        return url('/reset-password?email=' . rawurlencode($user['email']) . '&token=' . $token);
     }
 
     public function resetPassword(string $email, string $token, string $password): bool
