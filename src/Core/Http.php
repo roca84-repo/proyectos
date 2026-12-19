@@ -57,6 +57,17 @@ final class Request
         return substr((string) ($this->server['HTTP_USER_AGENT'] ?? ''), 0, 255);
     }
 
+    public function cookie(string $name): ?string
+    {
+        foreach (explode(';', (string) ($this->server['HTTP_COOKIE'] ?? '')) as $part) {
+            [$k, $v] = array_pad(explode('=', trim($part), 2), 2, '');
+            if ($k === $name) {
+                return urldecode($v);
+            }
+        }
+        return null;
+    }
+
     public function bearerToken(): ?string
     {
         $h = (string) ($this->server['HTTP_AUTHORIZATION'] ?? $this->server['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
@@ -93,9 +104,22 @@ final class Response
         return new self(json_encode($data, JSON_UNESCAPED_UNICODE), $status, ['Content-Type' => 'application/json; charset=utf-8']);
     }
 
+    /** @var array<string, array{0:string,1:int}> nombre => [valor, segundos] */
+    public array $cookies = [];
+
+    public function cookie(string $name, string $value, int $seconds): self
+    {
+        $this->cookies[$name] = [$value, $seconds];
+        return $this;
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
+        foreach ($this->cookies as $name => [$value, $seconds]) {
+            setcookie($name, $value, ['expires' => time() + $seconds, 'path' => '/', 'secure' => app()->config('env') === 'production' || (($_SERVER['HTTPS'] ?? '') === 'on'),
+                'httponly' => true, 'samesite' => 'Lax']);
+        }
         $defaults = [
             'Content-Type' => 'text/html; charset=utf-8',
             'X-Frame-Options' => 'DENY',

@@ -4,7 +4,8 @@ $cfg = ['scanUrl' => url('/app/reception/scan'), 'searchUrl' => url('/app/recept
     'jsqrUrl' => asset('vendor/jsqr.min.js'), 'recent' => $recent];
 ?>
 <div class="page-header"><div><h1 class="page-title">Recepción</h1>
-  <p class="page-subtitle"><?= $branch ? 'Registrando accesos en ' . e($branch['name']) : 'Sin sucursal seleccionada' ?></p></div></div>
+  <p class="page-subtitle"><?= $branch ? 'Registrando accesos en ' . e($branch['name']) : 'Sin sucursal seleccionada' ?></p></div>
+  <?php if ($branch): ?><a class="btn btn-secondary" href="<?= e(url('/app/reception/kiosk')) ?>"><?= icon('qr', 'h-4 w-4') ?> Pantalla de registro</a><?php endif ?></div>
 
 <?php if (!$branch): ?>
   <?= ui_empty('Selecciona una sucursal', 'Elige la sucursal en la parte superior para registrar accesos.') ?>

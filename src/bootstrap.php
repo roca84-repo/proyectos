@@ -108,6 +108,8 @@ function gym_bootstrap(string $base, array $overrides = []): App
         $a->make(\App\Domain\Billing\BillingService::class), $a->make(\App\Domain\Members\MemberService::class), $a->make(PlanLimits::class)));
     $app->bind(\App\Domain\Access\AccessService::class, fn (App $a) => new \App\Domain\Access\AccessService($a->make(Database::class), $a->make(TenantDb::class),
         $a->make(\App\Domain\Memberships\MembershipService::class)));
+    $app->bind(\App\Domain\Access\KioskService::class, fn (App $a) => new \App\Domain\Access\KioskService($a->make(Database::class), $a->make(TenantDb::class),
+        $a->make(Crypto::class), $a->make(\App\Domain\Access\AccessService::class)));
     $app->bind(\App\Domain\Access\ApiTokenService::class, fn (App $a) => new \App\Domain\Access\ApiTokenService($a->make(Database::class), $a->make(TenantDb::class)));
     $app->bind(\App\Domain\Reports\ReportService::class, fn (App $a) => new \App\Domain\Reports\ReportService($a->make(TenantDb::class)));
     $app->bind(Router::class, function () use ($base) {

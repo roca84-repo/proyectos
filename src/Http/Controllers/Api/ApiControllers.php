@@ -108,6 +108,8 @@ final class CredentialController extends Controller
     {
         $l = $this->link($r);
         $res = new Response(\App\Core\View::render('public/credential', ['l' => $l, 'token' => (string) $r->input('t')]));
+        // Recuerda este teléfono: al escanear la pantalla de registro el socio queda identificado con un toque.
+        $res->cookie('gc_cred', (string) $r->input('t'), 400 * 86400);
         $res->headers['Cache-Control'] = 'no-store';
         $res->headers['Referrer-Policy'] = 'no-referrer';
         $res->headers['X-Robots-Tag'] = 'noindex';
@@ -140,5 +142,154 @@ final class ApiDocsController extends Controller
     public function ui(Request $r): Response
     {
         return new Response(\App\Core\View::render('public/api_docs'));
+    }
+}
+
+/**
+ * Pantalla pública de registro de entrada (kiosco) y la página que abre el socio al escanearla.
+ * No usan sesión: la pantalla se identifica con su token secreto; el celular, con el pase firmado.
+ */
+final class KioskController extends Controller
+{
+    private function svc(): \App\Domain\Access\KioskService
+    {
+        return $this->service(\App\Domain\Access\KioskService::class);
+    }
+
+    private function throttle(string $key, int $max): void
+    {
+        $lim = app()->make(RateLimiter::class);
+        if ($lim->tooManyAttempts($key, $max)) {
+            throw new HttpException(429, 'Demasiados intentos. Espera un minuto.');
+        }
+        $lim->hit($key, 60);
+    }
+
+    private function kiosk(Request $r): array
+    {
+        $k = $this->svc()->boot((string) ($r->input('k') ?? $r->body['k'] ?? ''));
+        if (!$k) {
+            $this->throttle('kiosk-bad:' . $r->ip(), 20);
+            throw new HttpException(404, 'Esta pantalla de registro no existe o fue desactivada.');
+        }
+        return $k;
+    }
+
+    private static function json(array $d, int $status = 200): Response
+    {
+        $res = Response::json($d, $status);
+        $res->headers['Cache-Control'] = 'no-store';
+        return $res;
+    }
+
+    public function show(Request $r): Response
+    {
+        $k = $this->kiosk($r);
+        $this->svc()->touch($k);
+        $res = new Response(\App\Core\View::render('public/kiosk', ['k' => $k, 'token' => (string) $r->input('k'),
+            'last_id' => $this->svc()->eventsSince($k, PHP_INT_MAX)['last_id']]));
+        $res->headers['Cache-Control'] = 'no-store';
+        $res->headers['Referrer-Policy'] = 'no-referrer';
+        $res->headers['X-Robots-Tag'] = 'noindex';
+        return $res;
+    }
+
+    public function code(Request $r): Response
+    {
+        $k = $this->kiosk($r);
+        $this->svc()->touch($k);
+        return self::json($this->svc()->issue($k));
+    }
+
+    public function events(Request $r): Response
+    {
+        $k = $this->kiosk($r);
+        return self::json($this->svc()->eventsSince($k, max(0, (int) $r->input('after', 0))));
+    }
+
+    /** Teléfono tecleado en la pantalla. */
+    public function checkin(Request $r): Response
+    {
+        $k = $this->kiosk($r);
+        if (!$k['allow_phone']) {
+            return self::json(['error' => 'El registro con teléfono está desactivado en esta pantalla.'], 403);
+        }
+        try {
+            $this->throttle('kiosk-phone:' . $k['id'], 40);
+        } catch (HttpException) {
+            return self::json(['error' => 'Demasiados intentos seguidos. Espera un momento.'], 429);
+        }
+        $phone = (string) ($r->body['phone'] ?? '');
+        try {
+            $res = $this->svc()->checkinByPhone($k, $phone, (int) ($r->body['member_id'] ?? 0) ?: null, 'kiosk');
+        } catch (\DomainException $e) {
+            return self::json(['error' => $e->getMessage()], 422);
+        }
+        return self::json($res);
+    }
+
+    /** Logotipo de la empresa y fondo de la pantalla (archivos privados). */
+    public function media(Request $r): Response
+    {
+        $k = $this->kiosk($r);
+        $rel = $r->input('f') === 'bg' ? $k['background_path'] : $k['org']['logo_path'];
+        $file = $rel ? app()->basePath . '/storage/app/private/' . $rel : null;
+        if (!$file || !is_file($file)) {
+            throw new HttpException(404);
+        }
+        return new Response((string) file_get_contents($file), 200, [
+            'Content-Type' => (new \finfo(FILEINFO_MIME_TYPE))->file($file), 'Cache-Control' => 'private, max-age=3600']);
+    }
+
+    // ---------- Celular del socio ----------
+
+    public function entry(Request $r): Response
+    {
+        $this->throttle('entry:' . $r->ip(), 30);
+        $open = $this->svc()->openFromPhone((string) $r->input('c', ''));
+        if (!$open['ok']) {
+            return $this->entryView(['error' => $open['error']], null, 410);
+        }
+        $k = $open['kiosk'];
+        $member = $this->svc()->memberFromDevice($r->cookie('gc_cred'), (int) $k['organization_id']);
+        return $this->entryView(['pass' => $open['pass'], 'member' => $member, 'allow_phone' => (bool) $k['allow_phone']], $k);
+    }
+
+    public function entryConfirm(Request $r): Response
+    {
+        $this->throttle('entry-post:' . $r->ip(), 12);
+        $k = $this->svc()->fromPass((string) $r->input('pass', ''));
+        if (!$k) {
+            return $this->entryView(['error' => 'Pasó demasiado tiempo. Vuelve a escanear el código de la pantalla.'], null, 410);
+        }
+        $pass = (string) $r->input('pass');
+        $member = $this->svc()->memberFromDevice($r->cookie('gc_cred'), (int) $k['organization_id']);
+        try {
+            if ($r->input('mode') === 'device' && $member) {
+                $res = $this->svc()->checkinMember($k, (int) $member['id'], 'self');
+            } elseif ($k['allow_phone']) {
+                $res = $this->svc()->checkinByPhone($k, (string) $r->input('phone', ''), (int) $r->input('member_id') ?: null, 'self');
+            } else {
+                $res = ['error' => 'Abre primero tu credencial digital en este teléfono.'];
+            }
+        } catch (\DomainException $e) {
+            $res = ['error' => $e->getMessage()];
+        }
+        if (isset($res['choose'])) {
+            return $this->entryView(['pass' => $pass, 'choose' => $res['choose'], 'phone' => (string) $r->input('phone'), 'allow_phone' => true], $k);
+        }
+        if (isset($res['error'])) {
+            return $this->entryView(['pass' => $pass, 'form_error' => $res['error'], 'member' => $member, 'allow_phone' => (bool) $k['allow_phone']], $k, 422);
+        }
+        return $this->entryView(['result' => $res], $k);
+    }
+
+    private function entryView(array $data, ?array $k, int $status = 200): Response
+    {
+        $res = new Response(\App\Core\View::render('public/entry', $data + ['k' => $k]), $status);
+        $res->headers['Cache-Control'] = 'no-store';
+        $res->headers['Referrer-Policy'] = 'no-referrer';
+        $res->headers['X-Robots-Tag'] = 'noindex';
+        return $res;
     }
 }

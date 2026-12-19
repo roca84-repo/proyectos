@@ -12,6 +12,13 @@ return function (Router $r): void {
     // Sin sesión ni CSRF: credencial pública del socio y API para dispositivos.
     $r->get('/credencial', [Api\CredentialController::class, 'show']);
     $r->get('/credencial/code', [Api\CredentialController::class, 'code']);
+    $r->get('/registro', [Api\KioskController::class, 'show']);
+    $r->get('/registro/code', [Api\KioskController::class, 'code']);
+    $r->get('/registro/events', [Api\KioskController::class, 'events']);
+    $r->get('/registro/media', [Api\KioskController::class, 'media']);
+    $r->post('/registro/checkin', [Api\KioskController::class, 'checkin']);
+    $r->get('/entrada', [Api\KioskController::class, 'entry']);
+    $r->post('/entrada', [Api\KioskController::class, 'entryConfirm']);
     $r->get('/api/docs', [Api\ApiDocsController::class, 'ui']);
     $r->get('/api/v1/openapi', [Api\ApiDocsController::class, 'spec']);
     $r->group('/api/v1', [], function (Router $r) {
@@ -155,6 +162,12 @@ return function (Router $r): void {
             $r->get('/attendance/export', [Gym\AttendanceController::class, 'export'], ['can:reports.export']);
             $r->post('/members/{id}/credential', [Gym\MemberCredentialController::class, 'create'], ['can:members.update']);
             $r->post('/members/{id}/credential/revoke', [Gym\MemberCredentialController::class, 'revoke'], ['can:members.update']);
+            $r->get('/settings/kiosks', [Gym\KioskAdminController::class, 'index'], ['can:settings.update']);
+            $r->post('/settings/kiosks', [Gym\KioskAdminController::class, 'store'], ['can:settings.update']);
+            $r->post('/settings/kiosks/{id}', [Gym\KioskAdminController::class, 'update'], ['can:settings.update']);
+            $r->post('/settings/kiosks/{id}/background', [Gym\KioskAdminController::class, 'background'], ['can:settings.update']);
+            $r->post('/settings/kiosks/{id}/revoke', [Gym\KioskAdminController::class, 'revoke'], ['can:settings.update']);
+            $r->get('/reception/kiosk', [Gym\KioskAdminController::class, 'open'], ['can:access.view']);
             $r->get('/settings/api', [Gym\ApiTokenController::class, 'index'], ['can:settings.update']);
             $r->post('/settings/api', [Gym\ApiTokenController::class, 'store'], ['can:settings.update']);
             $r->post('/settings/api/{id}/revoke', [Gym\ApiTokenController::class, 'revoke'], ['can:settings.update']);

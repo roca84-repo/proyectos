@@ -83,10 +83,11 @@ Total de la fase: 57 pruebas, 355 verificaciones.
 | Reportes de asistencias e inactividad | ✅ | `testPagesRenderAndExcel` |
 | API v1 con llaves por sucursal y permisos, OpenAPI 3 y Swagger UI en `/api/docs` | ✅ | `ApiTest` |
 | Exportación .xlsx nativa (reemplaza CSV en todas las exportaciones) | ✅ | `testPagesRenderAndExcel` |
+| Pantalla de registro de entrada por sucursal (logo, fondo, color, textos), QR rotativo que el socio escanea con su celular o teclado de teléfono | ✅ | `KioskTest` |
 
 Escenarios del prompt cubiertos: **1, 2, 4, 5, 6, 7, 8, 9 y 10**. Pendiente: 3 (Fase 4).
 
-Total: 67 pruebas, 473 verificaciones.
+Total: 71 pruebas, 527 verificaciones.
 
 ## Despliegue
 

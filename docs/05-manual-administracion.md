@@ -119,6 +119,16 @@ Reportes → elige uno, filtra por periodo, sucursal, método o usuario y export
 3. El socio abre el enlace en su celular y ve un código QR que **cambia cada 45 segundos**. Una captura de pantalla no sirve.
 4. Si el socio pierde el celular o comparte su enlace, pulsa **Revocar**.
 
+### Pantalla de registro de entrada (tablet o televisión en la entrada)
+1. *Configuración → Pantallas de registro* → elige la sucursal → **Crear pantalla**. Crea una por cada entrada.
+2. Sube el logotipo en *Configuración* y, en **Personalizar**, la foto de fondo, el título, la instrucción, el color y cada cuántos segundos cambia el código (15 a 120; 30 recomendado).
+3. Abre la pantalla en la tablet o televisión con **Abrir pantalla** (o desde *Recepción → Pantalla de registro*) y pulsa **Pantalla completa**. No necesita que nadie inicie sesión; la dirección es secreta: no la compartas.
+4. El socio tiene dos formas de registrarse:
+   - **Con su celular:** abre la cámara y apunta al código. Si alguna vez abrió su credencial digital en ese teléfono, solo toca «Soy Ana · Registrar mi entrada»; si no, escribe su teléfono.
+   - **Sin celular:** toca «¿Sin celular? Escribe tu teléfono» en la pantalla y teclea sus 10 dígitos. Si el teléfono es de varios socios (familia), elige su nombre.
+5. La pantalla muestra en grande «¡Bienvenido!» con el nombre, o «Pasa a recepción» si hay algo pendiente. Por privacidad la pantalla nunca muestra adeudos ni motivos: recepción los ve en *Asistencias*.
+6. Una foto del código no sirve: cambia cada pocos segundos. Si una tablet se pierde, **Desactiva** la pantalla y crea otra.
+
 ### Registrar entradas (menú **Recepción**)
 - **Con lector USB:** deja el cursor en *Código QR*; el lector escribe el código y lo envía solo.
 - **Con la cámara** (tablet o laptop): **Usar cámara** y apunta al QR. Requiere permiso de cámara en el navegador.

@@ -185,22 +185,35 @@ final class AccessService
         return $res;
     }
 
-    private function evaluateAndRecord(int $memberId, int $branchId, string $method, ?int $apiTokenId): array
+    /** Entrada desde la pantalla de registro (teléfono tecleado o celular del socio). */
+    public function checkinFrom(int $memberId, int $branchId, string $method, int $kioskId): array
     {
-        return $this->db->transaction(function () use ($memberId, $branchId, $method, $apiTokenId) {
+        $this->t->findOrFail('members', $memberId);
+        return $this->evaluateAndRecord($memberId, $branchId, $method, null, $kioskId);
+    }
+
+    /** Intento fallido sin socio identificado (por ejemplo, teléfono no registrado). */
+    public function recordAnonymous(int $branchId, string $method, string $reason, ?int $kioskId = null): void
+    {
+        $this->record(null, $branchId, $method, 'denied', [$reason], null, null, $kioskId);
+    }
+
+    private function evaluateAndRecord(int $memberId, int $branchId, string $method, ?int $apiTokenId, ?int $kioskId = null): array
+    {
+        return $this->db->transaction(function () use ($memberId, $branchId, $method, $apiTokenId, $kioskId) {
             // Bloquea al socio: dos escaneos simultáneos no consumen dos visitas.
             $this->t->one('SELECT id FROM members WHERE id = :id AND organization_id = :org FOR UPDATE', ['id' => $memberId]);
             $access = $this->ms->accessRight($memberId, $branchId);
             $mm = $access['membership'];
             if ($access['color'] !== 'green') {
-                return $this->record($memberId, $branchId, $method, $access['color'] === 'yellow' ? 'review' : 'denied', $access['reasons'], $apiTokenId, $mm ? (int) $mm['id'] : null);
+                return $this->record($memberId, $branchId, $method, $access['color'] === 'yellow' ? 'review' : 'denied', $access['reasons'], $apiTokenId, $mm ? (int) $mm['id'] : null, $kioskId);
             }
             $window = $this->duplicateMinutes();
             $last = $window === 0 ? null : $this->t->value("SELECT MAX(created_at) FROM access_events WHERE organization_id = :org AND member_id = :m AND branch_id = :b
                 AND result IN ('granted','authorized') AND created_at >= :since", ['m' => $memberId, 'b' => $branchId,
                 'since' => gmdate('Y-m-d H:i:s', time() - $window * 60)]);
             if ($last) {
-                return $this->record($memberId, $branchId, $method, 'duplicate', ['Ya registró su entrada a las ' . local_dt($last, 'H:i') . '; no se descuenta otra visita'], $apiTokenId, $mm ? (int) $mm['id'] : null);
+                return $this->record($memberId, $branchId, $method, 'duplicate', ['Ya registró su entrada a las ' . local_dt($last, 'H:i') . '; no se descuenta otra visita'], $apiTokenId, $mm ? (int) $mm['id'] : null, $kioskId);
             }
             if ($mm && $mm['access_limit'] !== null) {
                 $this->consumeVisit((int) $mm['id']);
@@ -211,7 +224,7 @@ final class AccessService
                 $reasons = array_values(array_filter($reasons, fn ($r) => !str_contains($r, 'visita')));
                 $reasons[] = "Le quedan $left visita(s)";
             }
-            return $this->record($memberId, $branchId, $method, 'granted', $reasons, $apiTokenId, $mm ? (int) $mm['id'] : null);
+            return $this->record($memberId, $branchId, $method, 'granted', $reasons, $apiTokenId, $mm ? (int) $mm['id'] : null, $kioskId);
         });
     }
 
@@ -229,11 +242,11 @@ final class AccessService
         return max(0, min(240, (int) ($s['duplicate_entry_minutes'] ?? 10)));
     }
 
-    private function record(?int $memberId, int $branchId, string $method, string $result, array $reasons, ?int $apiTokenId, ?int $membershipId = null): array
+    private function record(?int $memberId, int $branchId, string $method, string $result, array $reasons, ?int $apiTokenId, ?int $membershipId = null, ?int $kioskId = null): array
     {
         $this->t->insert('access_events', ['branch_id' => $branchId, 'member_id' => $memberId, 'member_membership_id' => $membershipId,
             'method' => $method, 'result' => $result, 'reasons' => mb_substr(implode(' · ', $reasons), 0, 500),
-            'user_id' => auth()->id(), 'api_token_id' => $apiTokenId, 'created_at' => Database::now()]);
+            'user_id' => auth()->id(), 'api_token_id' => $apiTokenId, 'kiosk_id' => $kioskId, 'created_at' => Database::now()]);
         return $this->present($memberId, $result, $reasons, $membershipId, true);
     }
 

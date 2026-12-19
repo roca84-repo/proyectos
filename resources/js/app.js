@@ -144,6 +144,70 @@ document.addEventListener('alpine:init', () => {
     },
   }));
 
+  // Pantalla de registro de entrada (kiosco): QR rotativo, teclado de teléfono y avisos de bienvenida.
+  window.Alpine.data('kiosk', (cfg) => ({
+    svg: '', left: cfg.period, period: cfg.period, exp: 0, offline: false, lastId: cfg.lastId,
+    keypad: false, phone: '', choices: [], busy: false, msg: '', overlay: null, overlayTimer: null, idleTimer: null, full: false,
+    async refresh() {
+      try {
+        const res = await fetch(cfg.codeUrl, { cache: 'no-store', credentials: 'omit' });
+        if (res.status === 404) { this.msg = 'Esta pantalla fue desactivada.'; this.svg = ''; return; }
+        const d = await res.json();
+        const qr = qrcode(0, 'M'); qr.addData(d.url); qr.make();
+        this.svg = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+        this.period = d.period; this.exp = Date.now() + d.expires_in * 1000; this.offline = false;
+        setTimeout(() => this.refresh(), Math.max(1000, d.expires_in * 1000 + 300));
+      } catch (e) { this.offline = true; setTimeout(() => this.refresh(), 5000); }
+    },
+    async poll() {
+      try {
+        const d = await fetch(cfg.eventsUrl + '&after=' + this.lastId, { cache: 'no-store', credentials: 'omit' }).then((r) => r.json());
+        if (d.events && d.events.length) this.show(d.events[d.events.length - 1]);
+        if (d.last_id) this.lastId = Math.max(this.lastId, d.last_id);
+        this.offline = false;
+      } catch (e) { this.offline = true; }
+      setTimeout(() => this.poll(), 2500);
+    },
+    show(r) {
+      this.overlay = r;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.frequency.value = r.color === 'green' ? 880 : 300; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.25);
+      } catch (e) { /* sin audio */ }
+      clearTimeout(this.overlayTimer);
+      this.overlayTimer = setTimeout(() => { this.overlay = null; }, r.color === 'green' ? 4500 : 8000);
+    },
+    openPad() { this.keypad = true; this.phone = ''; this.choices = []; this.msg = ''; this.touch(); },
+    closePad() { this.keypad = false; this.phone = ''; this.choices = []; this.msg = ''; },
+    touch() { clearTimeout(this.idleTimer); this.idleTimer = setTimeout(() => this.closePad(), 30000); },
+    press(n) { this.touch(); this.msg = ''; if (this.phone.length < 10) this.phone += n; },
+    back() { this.touch(); this.phone = this.phone.slice(0, -1); },
+    get phoneText() { const p = this.phone.padEnd(10, '·'); return p.slice(0, 2) + ' ' + p.slice(2, 6) + ' ' + p.slice(6); },
+    async send(memberId) {
+      if (this.phone.length !== 10 || this.busy) { this.msg = 'Escribe tu número a 10 dígitos.'; return; }
+      this.busy = true; this.touch();
+      try {
+        const res = await fetch(cfg.checkinUrl, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ k: cfg.token, phone: this.phone, member_id: memberId || null }) });
+        const d = await res.json().catch(() => ({}));
+        if (d.choose) { this.choices = d.choose; return; }
+        if (d.error) { this.msg = d.error; return; }
+        this.closePad();
+        this.show({ color: d.color, label: d.color === 'green' ? (d.result === 'duplicate' ? 'Tu entrada ya estaba registrada' : '¡Bienvenido!') : 'Pasa a recepción', name: d.name, reasons: d.reasons });
+      } catch (e) { this.msg = 'Sin conexión. Intenta de nuevo.'; } finally { this.busy = false; }
+    },
+    fullscreen() {
+      if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.();
+    },
+    async init() {
+      this.refresh(); this.poll();
+      setInterval(() => { this.left = Math.max(0, (this.exp - Date.now()) / 1000); }, 200);
+      document.addEventListener('fullscreenchange', () => { this.full = !!document.fullscreenElement; });
+      const lock = async () => { try { await navigator.wakeLock?.request('screen'); } catch (e) { /* no disponible */ } };
+      lock(); document.addEventListener('visibilitychange', () => { if (!document.hidden) lock(); });
+    },
+  }));
+
   window.Alpine.data('layout', () => ({
     mobileOpen: false,
     collapsed: (() => { try { return localStorage.getItem('gc.sidebar') === '1'; } catch (e) { return false; } })(),

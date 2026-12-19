@@ -239,3 +239,83 @@ final class ApiTokenController extends GymController
         return redirect('/app/settings/api');
     }
 }
+
+/** Pantallas de registro de entrada (kiosco) por sucursal. */
+final class KioskAdminController extends GymController
+{
+    private function svc(): \App\Domain\Access\KioskService
+    {
+        return $this->service(\App\Domain\Access\KioskService::class);
+    }
+
+    public function index(Request $r): Response
+    {
+        $kiosks = array_map(fn ($k) => $k + ['url' => $k['revoked_at'] ? null : $this->svc()->url($k)], $this->svc()->all());
+        return view('gym/settings_kiosks', ['kiosks' => $kiosks, 'branches' => $this->allowedBranches(), 'org' => tenant()->organization()]);
+    }
+
+    public function store(Request $r): Response
+    {
+        $this->svc()->save(null, $r->body);
+        flash('success', 'Pantalla creada. Ábrela en la tablet o televisión de la entrada.');
+        return redirect('/app/settings/kiosks');
+    }
+
+    public function update(Request $r, int $id): Response
+    {
+        $this->svc()->save($id, $r->body);
+        flash('success', 'Pantalla actualizada. Las pantallas abiertas toman el cambio al recargar.');
+        return redirect('/app/settings/kiosks');
+    }
+
+    public function background(Request $r, int $id): Response
+    {
+        $this->t()->findOrFail('kiosks', $id);
+        if ($r->input('remove')) {
+            $this->svc()->setBackground($id, null);
+            flash('success', 'Imagen de fondo quitada.');
+            return redirect('/app/settings/kiosks');
+        }
+        $f = $r->files['background'] ?? null;
+        $mimes = app()->config('uploads')['logo_mimes'];
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name']) && !app()->config('testing')) {
+            throw new \DomainException('Selecciona una imagen.');
+        }
+        if ($f['size'] > 3 * 1024 * 1024) {
+            throw new \DomainException('La imagen no puede pesar más de 3 MB.');
+        }
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
+        if (!isset($mimes[$mime]) || @getimagesize($f['tmp_name']) === false) {
+            throw new \DomainException('Formato no permitido. Usa PNG, JPG o WEBP.');
+        }
+        $rel = 'kiosks/' . tenant()->id() . '/' . bin2hex(random_bytes(12)) . '.' . $mimes[$mime];
+        $dir = app()->basePath . '/storage/app/private/' . dirname($rel);
+        @mkdir($dir, 0750, true);
+        $dest = app()->basePath . '/storage/app/private/' . $rel;
+        if (!(app()->config('testing') ? copy($f['tmp_name'], $dest) : move_uploaded_file($f['tmp_name'], $dest))) {
+            throw new \RuntimeException('No se pudo guardar el archivo');
+        }
+        $this->svc()->setBackground($id, $rel);
+        flash('success', 'Imagen de fondo actualizada.');
+        return redirect('/app/settings/kiosks');
+    }
+
+    public function revoke(Request $r, int $id): Response
+    {
+        $this->svc()->revoke($id);
+        flash('success', 'Pantalla desactivada. Si estaba abierta, dejará de mostrar el código.');
+        return redirect('/app/settings/kiosks');
+    }
+
+    /** Botón de recepción: abre la pantalla de la sucursal activa. */
+    public function open(Request $r): Response
+    {
+        $b = tenant()->branchId();
+        $k = $b ? $this->svc()->forBranch($b) : null;
+        if (!$k) {
+            flash('error', can('settings.update') ? 'Esta sucursal no tiene pantalla de registro. Créala aquí.' : 'Esta sucursal no tiene pantalla de registro. Pide al gerente que la cree en Configuración.');
+            return redirect(can('settings.update') ? '/app/settings/kiosks' : '/app/reception');
+        }
+        return new Response('', 302, ['Location' => $this->svc()->url($k)]);
+    }
+}

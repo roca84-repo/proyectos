@@ -305,3 +305,137 @@ final class Phase3PagesTest extends Phase3Case
         $this->assertTrue(str_contains($spec->body, 'openapi: 3.0.3') && str_contains($spec->body, '/access/validate'), 'Especificación OpenAPI');
     }
 }
+
+final class KioskTest extends Phase3Case
+{
+    private function raw(string $method, string $path, array $query = [], array $body = [], array $server = []): Response
+    {
+        $this->app->resetRequestState();
+        return $this->app->handle(new Request($method, $path, $query, $body, $server + ['REMOTE_ADDR' => '10.50.' . random_int(1, 250) . '.' . random_int(1, 250),
+            'HTTP_USER_AGENT' => 'Tablet', 'HTTP_HOST' => 'localhost']));
+    }
+
+    private function kiosk(Client $a, int $branch, array $extra = []): string
+    {
+        $a->post('/app/settings/kiosks', $extra + ['branch_id' => (string) $branch, 'name' => 'Entrada ' . random_int(1, 99999), 'qr_seconds' => '30', 'allow_phone' => '1']);
+        $row = $this->db->one('SELECT * FROM kiosks ORDER BY id DESC LIMIT 1');
+        $this->assertTrue((bool) $row, 'Pantalla creada (' . json_encode($a->flash()) . ')');
+        $this->assertTrue(!str_contains($row['token_enc'], '/registro') && strlen($row['token_hash']) === 64, 'El token se guarda cifrado y con hash');
+        return $this->app->make(\App\Core\Crypto::class)->decrypt($row['token_enc']);
+    }
+
+    /** Código de la pantalla → parámetro c de la dirección del QR. */
+    private function screenCode(string $tok): string
+    {
+        $r = $this->raw('GET', '/registro/code', ['k' => $tok]);
+        $this->assertStatus(200, $r, 'La pantalla entrega su código');
+        $d = json_decode($r->body, true);
+        $this->assertTrue(str_contains($d['url'], '/entrada?c=GK1.') && $d['expires_in'] <= 30, 'El código es una dirección firmada que vence');
+        parse_str((string) parse_url($d['url'], PHP_URL_QUERY), $q);
+        return $q['c'];
+    }
+
+    private function pass(string $html): string
+    {
+        $this->assertTrue((bool) preg_match('/name="pass" value="([^"]+)"/', $html, $m), 'La página del celular incluye el pase');
+        return html_entity_decode($m[1]);
+    }
+
+    public function testKioskScreenAndPhoneEntry(): void
+    {
+        $s = $this->setup3();
+        $a = $this->owner('a');
+        $this->db->update('organizations', ['settings' => json_encode(['duplicate_entry_minutes' => 0])], ['id' => Fixtures::$f['orgA']]);
+        $tok = $this->kiosk($a, $s['branch1'], ['title' => 'Bienvenido a Jaguar']);
+        $screen = $this->raw('GET', '/registro', ['k' => $tok]);
+        $this->assertStatus(200, $screen, 'La pantalla de registro carga sin iniciar sesión');
+        $this->assertTrue(str_contains($screen->body, 'Bienvenido a Jaguar') && str_contains($screen->body, 'Escribe tu teléfono'), 'Muestra el título personalizado y el teclado');
+        $this->assertTrue(!isset($screen->headers['X-Session-Id']), 'La pantalla no crea sesión');
+        $this->assertStatus(404, $this->raw('GET', '/registro', ['k' => str_repeat('a', 48)]), 'Token falso → no existe');
+
+        // Celular: escanea el código y escribe su teléfono.
+        $phone = '55 1111 2222';
+        $this->db->update('members', ['phone' => $phone], ['id' => $s['ok']]);
+        $page = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)]);
+        $this->assertStatus(200, $page, 'El celular abre la página de entrada');
+        $res = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($page->body), 'phone' => '+52 ' . $phone]);
+        $this->assertStatus(200, $res, 'Registro desde el celular');
+        $this->assertTrue(str_contains($res->body, 'Entrada registrada') && str_contains($res->body, 'Valeria'), 'Confirma con el nombre de pila');
+        $ev = $this->db->one('SELECT * FROM access_events ORDER BY id DESC LIMIT 1');
+        $this->assertTrue($ev['method'] === 'self' && (int) $ev['member_id'] === $s['ok'] && $ev['result'] === 'granted' && $ev['kiosk_id'], 'Queda la asistencia con medio "celular"');
+        $events = json_decode($this->raw('GET', '/registro/events', ['k' => $tok, 'after' => (string) ((int) $ev['id'] - 1)])->body, true);
+        $this->assertSame('Valeria', $events['events'][0]['name'] ?? null, 'La pantalla muestra la bienvenida de quien escaneó');
+
+        // Código viejo o alterado.
+        $old = $this->app->make(\App\Domain\Access\KioskService::class);
+        $k = $this->db->one('SELECT k.*, b.status AS branch_status, b.name AS branch_name FROM kiosks k JOIN branches b ON b.id = k.branch_id WHERE k.token_hash = ?', [hash('sha256', $tok)]);
+        parse_str((string) parse_url($old->issue($k, time() - 300)['url'], PHP_URL_QUERY), $q);
+        $this->assertStatus(410, $this->raw('GET', '/entrada', ['c' => $q['c']]), 'Un código viejo (foto del QR) ya no sirve');
+        $this->assertStatus(410, $this->raw('GET', '/entrada', ['c' => substr($this->screenCode($tok), 0, -2) . 'xx']), 'Un código alterado no sirve');
+        $this->assertStatus(410, $this->raw('POST', '/entrada', [], ['pass' => 'GK1.x.y', 'phone' => $phone]), 'Un pase falso no sirve');
+
+        // Teléfono no registrado.
+        $page = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)]);
+        $no = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($page->body), 'phone' => '5500000001']);
+        $this->assertStatus(422, $no, 'Teléfono desconocido');
+        $this->assertTrue(str_contains($no->body, 'No encontramos ese teléfono'), 'Mensaje para acudir a recepción');
+        $this->db->update('organizations', ['settings' => json_encode(['duplicate_entry_minutes' => 10])], ['id' => Fixtures::$f['orgA']]);
+    }
+
+    public function testDeviceRememberedAfterOpeningCredential(): void
+    {
+        $s = $this->setup3();
+        $a = $this->owner('a');
+        $cred = $this->credential($a, $s['local']);
+        $open = $this->raw('GET', '/credencial', ['t' => $cred]);
+        $this->assertSame($cred, $open->cookies['gc_cred'][0] ?? null, 'Abrir la credencial recuerda el teléfono');
+        $tok = $this->kiosk($a, $s['branch1']);
+        $page = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
+        $this->assertTrue(str_contains($page->body, 'Soy Lucia'), 'Reconoce al socio en su teléfono');
+        $res = $this->raw('POST', '/entrada', [], ['pass' => $this->pass($page->body), 'mode' => 'device'], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
+        $this->assertTrue(str_contains($res->body, 'Lucia') && (str_contains($res->body, 'Entrada registrada') || str_contains($res->body, 'ya estaba registrada')), 'Registra con un toque');
+        // Una cookie de otra empresa no identifica.
+        $tokB = $this->kiosk($this->owner('b'), Fixtures::$f['branchB']);
+        $pageB = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tokB)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
+        $this->assertTrue(!str_contains($pageB->body, 'Lucia'), 'La credencial de A no sirve en la pantalla de B');
+    }
+
+    public function testKeypadSharedPhoneAndPrivacy(): void
+    {
+        $s = $this->setup3();
+        $a = $this->owner('a');
+        $tok = $this->kiosk($a, $s['branch1']);
+        // Dos socios con el mismo teléfono (familia).
+        $phone = '33 1234 9876';
+        $this->db->update('members', ['phone' => $phone], ['id' => $s['debt']]);
+        $this->db->update('members', ['whatsapp' => '523312349876'], ['id' => $s['none']]);
+        $r = json_decode($this->raw('POST', '/registro/checkin', [], ['k' => $tok, 'phone' => '3312349876'])->body, true);
+        $this->assertSame(2, count($r['choose'] ?? []), 'Teléfono compartido: pide elegir');
+        $this->assertTrue(!str_contains(json_encode($r), 'Acceso'), 'Solo muestra nombre e inicial del apellido');
+        $pick = json_decode($this->raw('POST', '/registro/checkin', [], ['k' => $tok, 'phone' => '3312349876', 'member_id' => (string) $s['debt']])->body, true);
+        $this->assertSame('yellow', $pick['color'], 'Socio con saldo → amarillo');
+        $this->assertTrue(!str_contains(json_encode($pick, JSON_UNESCAPED_UNICODE), '$') && !isset($pick['balance']), 'La pantalla no muestra adeudos');
+        $this->assertSame('kiosk', $this->db->value('SELECT method FROM access_events ORDER BY id DESC LIMIT 1'), 'Registrado como pantalla (teléfono)');
+        $bad = json_decode($this->raw('POST', '/registro/checkin', [], ['k' => $tok, 'phone' => '3312349876', 'member_id' => (string) $s['ok']])->body, true);
+        $this->assertTrue(isset($bad['error']), 'No se puede elegir a un socio de otro teléfono');
+        $this->assertSame(422, $this->raw('POST', '/registro/checkin', [], ['k' => $tok, 'phone' => '123'])->status, 'Teléfono incompleto → 422');
+        // Desactivar la pantalla.
+        $id = (int) $this->db->value('SELECT id FROM kiosks WHERE token_hash = ?', [hash('sha256', $tok)]);
+        $this->assertStatus(403, $this->as('recep@a.test')->post("/app/settings/kiosks/$id/revoke"), 'Recepción no administra pantallas');
+        $a->post("/app/settings/kiosks/$id/revoke");
+        $this->assertStatus(404, $this->raw('GET', '/registro/code', ['k' => $tok]), 'Pantalla desactivada deja de entregar código');
+    }
+
+    public function testKioskAdminPages(): void
+    {
+        $s = $this->setup3();
+        $a = $this->owner('a');
+        $this->kiosk($a, $s['branch1']);
+        $this->useBranch($a, $s['branch1']);
+        $this->assertStatus(200, $a->get('/app/settings/kiosks'), 'Administración de pantallas');
+        $open = $a->get('/app/reception/kiosk');
+        $this->assertTrue($open->status === 302 && str_contains($open->headers['Location'] ?? '', '/registro?k='), 'Recepción abre la pantalla de su sucursal');
+        $a->post('/app/settings/kiosks', ['branch_id' => (string) $s['branch1'], 'name' => 'Mala', 'qr_seconds' => '5']);
+        $this->assertTrue(!$this->db->value("SELECT id FROM kiosks WHERE name = 'Mala'"), 'Rechaza un intervalo menor a 15 segundos');
+    }
+}
