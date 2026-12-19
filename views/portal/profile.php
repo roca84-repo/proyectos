@@ -14,9 +14,9 @@
   <?= ui_field('emergency_phone', 'Teléfono de emergencia', $m['emergency_phone'], ['type' => 'tel', 'maxlength' => 30]) ?>
   <button class="btn btn-primary w-full">Guardar</button>
 </form>
-<section class="card text-sm text-slate-600">
-  <p class="font-semibold text-slate-900">Instala el portal</p>
-  <p class="mt-1">En iPhone: botón Compartir → «Agregar a inicio». En Android: menú ⋮ → «Instalar app» o «Agregar a la pantalla principal».</p>
+<section class="card flex items-center justify-between gap-3 text-sm" x-show="canOffer" x-cloak>
+  <span><span class="block font-semibold text-slate-900">Instalar la app</span><span class="text-slate-500">Acceso directo en tu pantalla de inicio</span></span>
+  <button type="button" class="btn btn-secondary btn-sm" x-on:click="start()">Instalar</button>
 </section>
 <form method="post" action="<?= e(url('/portal/salir')) ?>" class="text-center" data-confirm="Se cerrará el portal en este teléfono. Para volver a entrar necesitarás tu enlace. ¿Continuar?">
   <input type="hidden" name="_pt" value="<?= e($token) ?>"><button class="text-sm font-medium text-red-700 underline">Cerrar sesión en este teléfono</button></form>

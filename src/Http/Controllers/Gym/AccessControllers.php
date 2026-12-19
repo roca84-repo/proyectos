@@ -200,9 +200,10 @@ final class MemberCredentialController extends GymController
         $phone = preg_replace('/\D/', '', (string) ($member['whatsapp'] ?: $member['phone']));
         if ($phone !== '') {
             session()->flash('credential_wa', 'https://wa.me/52' . substr($phone, -10) . '?text=' . rawurlencode(
-                'Hola ' . $member['first_name'] . ', este es tu portal de socio de ' . tenant()->organization()['name'] . ': ahí tienes tu QR de acceso, reservas de clases, pagos y recibos. Ábrelo en tu celular y agrégalo a tu pantalla de inicio: ' . $link));
+                'Hola ' . $member['first_name'] . ', esta es la app de ' . tenant()->organization()['name'] . ': '
+                . (AccessService::qrEnabled(tenant()->organization()) ? 'tu QR de acceso, ' : '') . 'reservas de clases, pagos y recibos. Ábrela en tu celular y queda instalada como app: ' . $link));
         }
-        flash('success', 'Credencial digital generada. Cualquier enlace anterior quedó desactivado.');
+        flash('success', 'Enlace al portal generado. Cualquier enlace anterior quedó desactivado.');
         return redirect("/app/members/$id?tab=acceso");
     }
 

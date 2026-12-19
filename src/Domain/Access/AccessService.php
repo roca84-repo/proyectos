@@ -44,6 +44,12 @@ final class AccessService
         return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true);
     }
 
+    /** ¿La empresa muestra el QR de acceso en el portal del socio? (Configuración; apagado por defecto). */
+    public static function qrEnabled(array $org): bool
+    {
+        return !empty((json_decode((string) ($org['settings'] ?? '{}'), true) ?: [])['member_qr']);
+    }
+
     // ---------- Credencial digital ----------
 
     /** Crea (o reemplaza) la credencial del socio. Regresa el secreto en claro: solo se muestra una vez. */

@@ -354,13 +354,14 @@ final class SettingsController extends GymController
             'phone' => 'nullable|phone', 'street' => 'nullable|max:200', 'city' => 'nullable|max:100', 'state' => 'nullable|max:100',
             'postal_code' => 'nullable|postal', 'timezone' => 'required|in:' . implode(',', \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, 'MX')),
             'business_type' => 'required|in:gym,studio,crossfit', 'duplicate_rules' => 'nullable|array',
-            'duplicate_entry_minutes' => 'nullable|int|min:0|max:240', 'require_mfa' => 'nullable|in:1',
+            'duplicate_entry_minutes' => 'nullable|int|min:0|max:240', 'require_mfa' => 'nullable|in:1', 'member_qr' => 'nullable|in:1',
         ]);
         $settings = json_decode((string) (db()->value('SELECT settings FROM organizations WHERE id = ?', [tenant()->id()]) ?? '{}'), true) ?: [];
         $settings['duplicate_rules'] = array_values(array_intersect($d['duplicate_rules'], ['phone', 'email', 'name_birth']));
         $settings['duplicate_entry_minutes'] = $d['duplicate_entry_minutes'] ?? 10;
         $settings['require_mfa'] = !empty($d['require_mfa']);
-        unset($d['duplicate_rules'], $d['duplicate_entry_minutes'], $d['require_mfa']);
+        $settings['member_qr'] = !empty($d['member_qr']);
+        unset($d['duplicate_rules'], $d['duplicate_entry_minutes'], $d['require_mfa'], $d['member_qr']);
         $d['settings'] = json_encode($settings);
         $this->service(OrganizationService::class)->update(tenant()->id(), $d);
         flash('success', 'Datos de la empresa actualizados.');

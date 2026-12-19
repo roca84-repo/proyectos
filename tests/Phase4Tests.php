@@ -266,10 +266,20 @@ final class PortalTest extends Phase4Case
         $this->assertStatus(200, $this->portal('GET', '/portal', null), 'Sin enlace: pantalla de bienvenida');
         $cred = $this->cred($s['m1']);
         $enter = $this->portal('GET', '/portal/entrar', null, [], ['t' => $cred]);
-        $this->assertTrue($enter->status === 303 && ($enter->cookies['gc_cred'][0] ?? '') === $cred, 'El enlace guarda el acceso en el teléfono');
+        $this->assertTrue($enter->status === 303 && ($enter->cookies['gc_cred'][0] ?? '') === $cred && str_contains($enter->headers['Location'], 'instalar=1'), 'El enlace guarda el acceso y ofrece instalar la app');
         $home = $this->portal('GET', '/portal', $cred);
         $this->assertTrue(str_contains($home->body, 'Hola, Uno') && str_contains($home->body, 'Clases restantes'), 'Inicio con membresía y clases restantes');
         $this->assertTrue(!isset($home->headers['X-Session-Id']), 'El portal no crea sesión del sistema');
+        $this->enableQr(Fixtures::$f['orgA'], false);
+        $this->assertStatus(404, $this->portal('GET', '/portal/qr', $cred), 'QR de acceso desactivado: no aparece en el portal');
+        $this->assertTrue(!str_contains($this->portal('GET', '/portal', $cred)->body, 'Mostrar mi QR'), 'Ni en el inicio');
+        $install = $this->portal('GET', '/portal', $cred, [], ['instalar' => '1']);
+        $this->assertTrue(str_contains($install->body, 'Agregar a inicio') && str_contains($install->body, 'apple-touch-icon'), 'Al entrar por primera vez ofrece instalar la app');
+        $man = json_decode($this->portal('GET', '/portal/manifest', $cred)->body, true);
+        $this->assertTrue(str_contains($man['start_url'], '/portal/entrar?t=' . $cred) && $man['display'] === 'standalone' && $man['icons'][0]['type'] === 'image/png', 'El acceso directo abre su portal');
+        $icon = $this->portal('GET', '/portal/icon', $cred, [], ['s' => '192']);
+        $this->assertTrue($icon->status === 200 && str_starts_with($icon->body, "\x89PNG"), 'Ícono de la app');
+        $this->enableQr(Fixtures::$f['orgA']);
         foreach (['/portal/qr', '/portal/clases', '/portal/pagos', '/portal/asistencias', '/portal/perfil', '/portal/manifest', '/portal/sw'] as $p) {
             $this->assertStatus(200, $this->portal('GET', $p, $cred), "Portal: $p carga");
         }

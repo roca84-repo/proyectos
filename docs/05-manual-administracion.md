@@ -178,9 +178,10 @@ Menú **Asistencias**: entradas por fecha, sucursal y socio; cambia *Mostrar* a 
 - **Cancelar una clase** (con motivo) cancela todas sus reservas; avisa a los socios.
 - Reporte *Ocupación de clases* en Reportes.
 
-## Parte H · Portal del socio
+## Parte H · App del socio (portal)
 
 1. En el expediente del socio → *Acceso y asistencias* → **Generar enlace al portal** → **Enviar por WhatsApp**.
-2. El socio abre el enlace en su celular y puede agregarlo a su pantalla de inicio como una app.
-3. En el portal ve su membresía y vencimiento, su QR de acceso, reserva y cancela clases, consulta pagos y descarga recibos, ve sus asistencias y actualiza sus datos de contacto.
-4. Si el socio pierde el celular, genera un enlace nuevo: el anterior deja de funcionar.
+2. Al abrir el enlace, el portal le ofrece **instalarse como app**: en Android aparece el botón «Instalar app» de Chrome; en iPhone se muestran los pasos (Compartir → «Agregar a inicio»). El ícono es el logotipo del gimnasio (súbelo en *Configuración*). Si el socio abrió el enlace desde WhatsApp, primero debe abrirlo en Chrome o Safari.
+3. Desde la app ve su membresía y vencimiento, reserva y cancela clases, consulta pagos y descarga recibos, ve sus asistencias y actualiza sus datos de contacto.
+4. **QR de acceso (opcional):** en *Configuración*, «Mostrar el QR de acceso en el portal del socio». Apagado por defecto: los socios registran su entrada en la pantalla de registro o en recepción.
+5. Si el socio pierde el celular, genera un enlace nuevo: el anterior deja de funcionar.

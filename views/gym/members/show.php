@@ -279,7 +279,7 @@ $canDiscount = can('discounts.authorize');
 <?php $credLink = session()->getFlash('credential_link'); $credWa = session()->getFlash('credential_wa'); ?>
 <div class="grid gap-6 lg:grid-cols-3">
   <section class="card">
-    <h2 class="card-title">Portal y credencial digital</h2>
+    <h2 class="card-title">App del socio</h2>
     <?php if ($credLink): ?>
       <div class="alert alert-success mb-3 text-sm">Copia o envía este enlace ahora; por seguridad no se vuelve a mostrar.</div>
       <label class="label" for="cred-link">Enlace de la credencial</label>
@@ -289,7 +289,7 @@ $canDiscount = can('discounts.authorize');
     <?php if ($credential): ?>
       <p class="text-sm text-slate-600">Activa desde el <?= e(local_dt($credential['created_at'])) ?>.<?= $credential['last_seen_at'] ? ' Último uso: ' . e(local_dt($credential['last_seen_at'])) . '.' : ' Aún no se ha abierto.' ?></p>
     <?php else: ?>
-      <p class="text-sm text-slate-600">El socio no tiene portal. Al generarlo recibe un enlace personal a su portal: QR de acceso (cambia cada 45 segundos), reservas de clases, pagos y recibos.</p>
+      <p class="text-sm text-slate-600">El socio no tiene portal. Al generarlo recibe un enlace personal que se instala como app en su celular: <?= App\Domain\Access\AccessService::qrEnabled(tenant()->organization()) ? 'QR de acceso, ' : '' ?>reservas de clases, pagos y recibos.</p>
     <?php endif ?>
     <?php if (can('members.update')): ?>
       <div class="mt-4 flex flex-wrap gap-2">

@@ -208,6 +208,37 @@ document.addEventListener('alpine:init', () => {
     },
   }));
 
+  // Portal del socio: instalar como app (Android: aviso nativo; iPhone: pasos de «Agregar a inicio»).
+  window.Alpine.data('installApp', (cfg) => ({
+    sheet: false, deferred: null, dismissed: false, platform: 'other', safari: true, standalone: false,
+    get canOffer() { return !this.standalone && this.platform !== 'other'; },
+    init() {
+      const ua = navigator.userAgent;
+      this.standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      this.platform = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : (/Android/.test(ua) ? 'android' : 'other');
+      this.safari = !/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|WhatsApp|GSA/.test(ua);
+      try { this.dismissed = localStorage.getItem('gc-install-dismissed') === '1'; } catch (e) { /* sin almacenamiento */ }
+      this.deferred = window.__gcInstallPrompt || null;
+      window.addEventListener('gc-install-ready', () => { this.deferred = window.__gcInstallPrompt; });
+      window.addEventListener('appinstalled', () => { this.sheet = false; this.standalone = true; });
+      if (this.platform === 'ios' && !this.standalone && cfg.appLink) {
+        // iPhone guarda la app aparte del navegador: el acceso directo debe abrir el enlace personal.
+        try { history.replaceState(null, '', cfg.appLink); } catch (e) { /* sin historial */ }
+      }
+      if (cfg.open && this.canOffer && !this.dismissed) setTimeout(() => this.start(), 400);
+    },
+    start() { if (this.platform === 'android' && this.deferred) { this.promptInstall(); } else { this.sheet = true; } },
+    async promptInstall() {
+      if (!this.deferred) { this.sheet = true; return; }
+      this.deferred.prompt();
+      const choice = await this.deferred.userChoice.catch(() => null);
+      window.__gcInstallPrompt = null; this.deferred = null; this.sheet = false;
+      if (choice && choice.outcome === 'accepted') this.standalone = true;
+    },
+    later() { this.sheet = false; },
+    dismiss() { this.dismissed = true; try { localStorage.setItem('gc-install-dismissed', '1'); } catch (e) { /* sin almacenamiento */ } },
+  }));
+
   window.Alpine.data('layout', () => ({
     mobileOpen: false,
     collapsed: (() => { try { return localStorage.getItem('gc.sidebar') === '1'; } catch (e) { return false; } })(),
@@ -285,6 +316,13 @@ document.addEventListener('DOMContentLoaded', () => {
       },
     });
   });
+});
+
+// Android/Chrome avisa cuando la app se puede instalar: se guarda el aviso para mostrarlo con nuestro botón.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  window.__gcInstallPrompt = e;
+  window.dispatchEvent(new Event('gc-install-ready'));
 });
 
 // Portal del socio: instalable como app (PWA).

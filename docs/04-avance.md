@@ -104,13 +104,14 @@ Total: 73 pruebas, 550 verificaciones.
 | Reserva, asistencia y consumo como eventos separados; consumos inmutables | ✅ | `testAttendanceConsumptionAndRefund` |
 | Asistencia automática al registrar la entrada al gimnasio | ✅ | `testCheckinMarksClassAttendance` |
 | Portal del socio (PWA instalable): membresía, vencimiento, QR, clases, reservar/cancelar, pagos, recibos PDF, asistencias, datos de contacto | ✅ | `PortalTest` |
+| QR de acceso del portal configurable (apagado por defecto) e instalación como app con el logotipo del gimnasio | ✅ | `testPortalEntryAndPages` |
 | Reporte de ocupación de clases y clases de hoy en el dashboard | ✅ | `testClassPagesAndPermissions` |
 
 Escenarios del prompt cubiertos: **1 a 10**.
 
 Pendiente para la Fase 5 (sin botones falsos en el portal): recompensas y promociones del socio, avisos por WhatsApp (por ejemplo, al pasar de lista de espera a reservado).
 
-Total: 84 pruebas, 647 verificaciones.
+Total: 84 pruebas, 654 verificaciones.
 
 ## Despliegue
 

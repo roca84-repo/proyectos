@@ -28,6 +28,7 @@ return function (Router $r): void {
     $r->get('/portal/perfil', [Portal\PortalController::class, 'profile']);
     $r->post('/portal/perfil', [Portal\PortalController::class, 'saveProfile']);
     $r->get('/portal/manifest', [Portal\PortalController::class, 'manifest']);
+    $r->get('/portal/icon', [Portal\PortalController::class, 'icon']);
     $r->get('/portal/sw', [Portal\PortalController::class, 'serviceWorker']);
     $r->get('/portal/sin-conexion', [Portal\PortalController::class, 'offline']);
     $r->get('/registro', [Api\KioskController::class, 'show']);

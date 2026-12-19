@@ -19,10 +19,12 @@ $tz = new DateTimeZone($l['org']['timezone']);
   <?php if ($balance > 0): ?><p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Tienes un saldo pendiente de <strong><?= e(money($balance)) ?></strong>. <a class="underline" href="<?= e(url('/portal/pagos')) ?>">Ver detalle</a></p><?php endif ?>
 </section>
 
+<?php if ($showQr): ?>
 <a href="<?= e(url('/portal/qr')) ?>" class="card flex items-center gap-4 hover:ring-brand-300">
   <span class="grid h-12 w-12 place-items-center rounded-xl bg-brand-50 text-brand-700"><?= icon('qr', 'h-7 w-7') ?></span>
   <span><span class="block font-semibold">Mostrar mi QR</span><span class="text-sm text-slate-500">Para entrar en recepción</span></span>
 </a>
+<?php endif ?>
 
 <section class="card">
   <div class="flex items-center justify-between"><h2 class="font-semibold">Mis próximas clases</h2><a class="text-sm font-medium text-brand-700" href="<?= e(url('/portal/clases')) ?>">Reservar</a></div>

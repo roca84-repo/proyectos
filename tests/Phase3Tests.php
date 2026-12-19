@@ -58,9 +58,19 @@ abstract class Phase3Case extends Phase2Case
         return (string) $q['t'];
     }
 
+    /** Activa el QR de acceso del portal (opción de Configuración) sin tocar los demás ajustes. */
+    protected function enableQr(int $org, bool $on = true): void
+    {
+        $s = json_decode((string) $this->db->value('SELECT settings FROM organizations WHERE id = ?', [$org]), true) ?: [];
+        $s['member_qr'] = $on;
+        $this->db->update('organizations', ['settings' => json_encode($s)], ['id' => $org]);
+    }
+
     /** El QR vigente que mostraría el teléfono del socio. */
     protected function qr(string $token): string
     {
+        $this->enableQr(Fixtures::$f['orgA']);
+        $this->enableQr(Fixtures::$f['orgB']);
         $r = $this->client('10.30.' . random_int(1, 250) . '.' . random_int(1, 250))->get('/credencial/code?t=' . $token);
         $this->assertStatus(200, $r, 'La credencial entrega un QR');
         return json_decode($r->body, true)['code'];
@@ -285,6 +295,10 @@ final class Phase3PagesTest extends Phase3Case
             $this->assertStatus(200, $r, "La página $p carga");
         }
         $token = $this->credential($a, $s['ok']);
+        $this->enableQr(Fixtures::$f['orgA'], false);
+        $this->assertTrue($this->client('10.31.0.9')->get('/credencial?t=' . $token)->status === 303, 'Sin QR de acceso, el enlace viejo lleva al portal');
+        $this->assertStatus(404, $this->client('10.31.0.8')->get('/credencial/code?t=' . $token), 'Sin QR de acceso no se emiten códigos');
+        $this->enableQr(Fixtures::$f['orgA']);
         $cred = $this->client('10.31.0.1')->get('/credencial?t=' . $token);
         $this->assertStatus(200, $cred, 'La credencial pública carga');
         $this->assertTrue(str_contains($cred->body, 'Valeria') && !str_contains($cred->body, 'Acceso</h1>'), 'Muestra solo el nombre de pila');
@@ -387,8 +401,8 @@ final class KioskTest extends Phase3Case
         $s = $this->setup3();
         $a = $this->owner('a');
         $cred = $this->credential($a, $s['local']);
-        $open = $this->raw('GET', '/credencial', ['t' => $cred]);
-        $this->assertSame($cred, $open->cookies['gc_cred'][0] ?? null, 'Abrir la credencial recuerda el teléfono');
+        $open = $this->raw('GET', '/portal/entrar', ['t' => $cred]);
+        $this->assertSame($cred, $open->cookies['gc_cred'][0] ?? null, 'Abrir el enlace del portal recuerda el teléfono');
         $tok = $this->kiosk($a, $s['branch1']);
         $res = $this->raw('GET', '/entrada', ['c' => $this->screenCode($tok)], [], ['HTTP_COOKIE' => 'gc_cred=' . $cred]);
         $this->assertTrue(str_contains($res->body, 'Lucia') && (str_contains($res->body, 'Entrada registrada') || str_contains($res->body, 'ya estaba registrada')), 'Con la credencial abierta antes, escanear basta');

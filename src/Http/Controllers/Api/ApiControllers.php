@@ -107,6 +107,10 @@ final class CredentialController extends Controller
     public function show(Request $r): Response
     {
         $l = $this->link($r);
+        if (!AccessService::qrEnabled(db()->one('SELECT settings FROM organizations WHERE id = ?', [$l['organization_id']]) ?? [])) {
+            // Sin QR de acceso: el enlace lleva al portal del socio.
+            return new Response('', 303, ['Location' => url('/portal/entrar?t=' . rawurlencode((string) $r->input('t')))]);
+        }
         $res = new Response(\App\Core\View::render('public/credential', ['l' => $l, 'token' => (string) $r->input('t')]));
         // Recuerda este teléfono: al escanear la pantalla de registro el socio queda identificado con un toque.
         $res->cookie('gc_cred', (string) $r->input('t'), 400 * 86400);
@@ -121,6 +125,9 @@ final class CredentialController extends Controller
         $l = $this->link($r);
         if ($l['org_status'] !== 'active') {
             return Response::json(['error' => 'El servicio del gimnasio no está activo.'], 403);
+        }
+        if (!AccessService::qrEnabled(db()->one('SELECT settings FROM organizations WHERE id = ?', [$l['organization_id']]) ?? [])) {
+            return Response::json(['error' => 'Tu gimnasio no usa QR de acceso.'], 404);
         }
         app()->make(\App\Domain\Tenancy\TenantContext::class)->set(db()->one('SELECT * FROM organizations WHERE id = ?', [$l['organization_id']]), [], true, null);
         $res = Response::json($this->service(AccessService::class)->issueQr($l));

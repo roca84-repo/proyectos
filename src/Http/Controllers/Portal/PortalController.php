@@ -72,7 +72,8 @@ final class PortalController extends Controller
     {
         $msg = fn (string $k) => is_string($r->query[$k] ?? null) ? mb_substr($r->query[$k], 0, 300) : null;
         $res = new Response(\App\Core\View::render('portal/' . $view, $data + ['l' => $this->link, 'path' => $r->path,
-            'flashOk' => $msg('success'), 'flashErr' => $msg('error')]), $status);
+            'flashOk' => $msg('success'), 'flashErr' => $msg('error'), 'showQr' => $this->link && AccessService::qrEnabled($this->link['org']),
+            'install' => ($r->query['instalar'] ?? null) === '1']), $status);
         $res->headers['Cache-Control'] = 'private, no-store';
         $res->headers['Referrer-Policy'] = 'no-referrer';
         $res->headers['X-Robots-Tag'] = 'noindex';
@@ -95,7 +96,8 @@ final class PortalController extends Controller
             app()->make(RateLimiter::class)->hit('portal-bad:' . $r->ip(), 60);
             return $this->page('welcome', ['error' => 'Este enlace ya no es válido. Pide uno nuevo en recepción.'], $r, 404);
         }
-        $res = new Response('', 303, ['Location' => url('/portal')]);
+        // Primera vez: se ofrece instalar el portal como app en el celular.
+        $res = new Response('', 303, ['Location' => url('/portal?instalar=1')]);
         $res->cookie(self::COOKIE, $t, 400 * 86400);
         return $res;
     }
@@ -132,15 +134,23 @@ final class PortalController extends Controller
         return $this->page('home', ['mm' => $mm, 'balance' => $balance, 'next' => $next, 'visits30' => $visits], $r);
     }
 
+    private function requireQr(array $l): void
+    {
+        if (!AccessService::qrEnabled($l['org'])) {
+            throw new HttpException(404, 'Tu gimnasio no usa QR de acceso: registra tu entrada en la pantalla de recepción.');
+        }
+    }
+
     public function qr(Request $r): Response
     {
-        $this->require($r);
+        $this->requireQr($this->require($r));
         return $this->page('qr', [], $r);
     }
 
     public function qrCode(Request $r): Response
     {
         $l = $this->require($r);
+        $this->requireQr($l);
         $res = Response::json(app()->make(AccessService::class)->issueQr($l));
         $res->headers['Cache-Control'] = 'no-store';
         return $res;
@@ -269,11 +279,60 @@ final class PortalController extends Controller
     {
         $l = $this->member($r);
         $name = $l ? $l['org']['name'] : 'Mi gimnasio';
+        // El acceso directo abre el portal con el enlace del socio: así funciona aunque el celular guarde la app aparte del navegador.
+        $start = $l ? url('/portal/entrar?t=' . $l['token']) : url('/portal');
         return new Response(json_encode([
-            'name' => $name, 'short_name' => mb_substr($name, 0, 12), 'start_url' => url('/portal'), 'scope' => url('/portal'),
-            'display' => 'standalone', 'background_color' => '#0b1020', 'theme_color' => '#0f2557', 'lang' => 'es-MX',
-            'icons' => [['src' => url('/portal-icon.svg'), 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any maskable']],
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'private, max-age=3600']);
+            'id' => url('/portal'), 'name' => $name, 'short_name' => mb_substr($name, 0, 12), 'description' => 'Portal del socio de ' . $name,
+            'start_url' => $start, 'scope' => url('/portal'), 'display' => 'standalone', 'orientation' => 'portrait',
+            'background_color' => '#0b1020', 'theme_color' => '#0f2557', 'lang' => 'es-MX',
+            'icons' => [
+                ['src' => url('/portal/icon?s=192'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => url('/portal/icon?s=512'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => url('/portal/icon?s=512&m=1'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /** Ícono de la app: el logotipo del gimnasio sobre fondo blanco (o el ícono genérico si no hay logotipo). */
+    public function icon(Request $r): Response
+    {
+        $size = in_array((int) $r->input('s'), [180, 192, 512], true) ? (int) $r->input('s') : 192;
+        $maskable = $r->input('m') === '1';
+        $l = $this->member($r);
+        $logo = $l && $l['org']['logo_path'] ? app()->basePath . '/storage/app/private/' . $l['org']['logo_path'] : null;
+        if ($logo && is_file($logo) && function_exists('imagecreatetruecolor')) {
+            $cache = app()->basePath . '/storage/app/private/icons/' . $l['organization_id'] . '-' . $size . ($maskable ? 'm' : '') . '-' . substr(sha1_file($logo), 0, 12) . '.png';
+            if (!is_file($cache)) {
+                $png = self::logoIcon($logo, $size, $maskable);
+                if ($png !== null) {
+                    @mkdir(dirname($cache), 0750, true);
+                    @file_put_contents($cache, $png);
+                }
+            }
+            if (is_file($cache)) {
+                return new Response((string) file_get_contents($cache), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=86400']);
+            }
+        }
+        return new Response((string) file_get_contents(app()->basePath . "/public/portal-icon-$size.png"), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    private static function logoIcon(string $file, int $size, bool $maskable): ?string
+    {
+        $src = @imagecreatefromstring((string) file_get_contents($file));
+        if (!$src) {
+            return null;
+        }
+        $dst = imagecreatetruecolor($size, $size);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        $pad = (int) round($size * ($maskable ? 0.2 : 0.1));
+        $box = $size - 2 * $pad;
+        [$w, $h] = [imagesx($src), imagesy($src)];
+        $scale = min($box / $w, $box / $h);
+        [$nw, $nh] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
+        imagecopyresampled($dst, $src, (int) (($size - $nw) / 2), (int) (($size - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
+        ob_start();
+        imagepng($dst);
+        return (string) ob_get_clean();
     }
 
     public function serviceWorker(Request $r): Response
