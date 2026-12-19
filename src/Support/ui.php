@@ -81,10 +81,10 @@ function ui_badge(string $text, string $tone = 'gray'): string
 function status_tone(?string $status): string
 {
     return match ($status) {
-        'active', 'resuelto' => 'green',
+        'active', 'resuelto', 'paid', 'confirmed', 'green' => 'green',
         'trial', 'en_proceso' => 'blue',
-        'past_due', 'esperando_cliente', 'suspended', 'alta' => 'yellow',
-        'expired', 'cancelled', 'disabled', 'critica', 'inactive' => 'red',
+        'past_due', 'esperando_cliente', 'suspended', 'alta', 'partial', 'frozen', 'pending', 'yellow' => 'yellow',
+        'expired', 'cancelled', 'disabled', 'critica', 'inactive', 'reversed', 'dropped', 'red' => 'red',
         default => 'gray',
     };
 }
@@ -119,6 +119,9 @@ function icon(string $name, string $class = 'h-5 w-5'): string
         'plus' => 'M12 5v14M5 12h14',
         'download' => 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
         'chevron' => 'M15 18l-6-6 6-6',
+        'cash' => 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
+        'receipt' => 'M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-3 2-3-2-3 2-3-2-3 2zM8 8h8M8 12h8M8 16h5',
+        'user' => 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
     ];
     return '<svg class="' . e($class) . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . ($paths[$name] ?? '') . '"/></svg>';
 }

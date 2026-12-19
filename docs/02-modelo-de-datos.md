@@ -232,7 +232,51 @@ Solo inserción. `hash = SHA256(prev_hash || datos canónicos)`. Origen: `web`, 
 ### login_attempts
 Correo, IP, usuario si existe, éxito, motivo (`bad_password`, `locked`, `disabled`, `mfa_failed`), fecha.
 
-## 3. Modelo global (fases 2–6, vista de alto nivel)
+## 3. Modelo de Fase 2 (implementado)
+
+```mermaid
+erDiagram
+  members ||--o{ member_memberships : contrata
+  members ||--o{ member_notes : notas
+  members ||--o{ member_documents : documentos
+  members ||--o{ receivables : "cuentas por cobrar"
+  members ||--o{ payments : paga
+  membership_plans ||--o{ member_memberships : "se vende como"
+  membership_plans ||--o{ membership_plan_branches : "válido en"
+  member_memberships ||--o{ membership_periods : "vigencias (inmutables)"
+  member_memberships ||--o{ membership_freezes : congelamientos
+  membership_periods }o--o| receivables : cargo
+  payments ||--o{ payment_applications : aplica
+  receivables ||--o{ payment_applications : "se liquida con"
+  payments ||--o| payment_reversals : "reverso autorizado"
+  payment_methods ||--o{ payments : método
+  cash_registers ||--o{ cash_sessions : turnos
+  cash_sessions ||--o{ cash_movements : movimientos
+  cash_sessions ||--o{ cash_counts : arqueos
+  cash_sessions ||--o{ payments : recibe
+  expense_categories ||--o{ expenses : clasifica
+  suppliers ||--o{ expenses : provee
+```
+
+| Tabla | Propósito | Reglas clave |
+|---|---|---|
+| sequences | Folios por empresa (socio, C-, P-, CT-) | Incremento con bloqueo de fila |
+| members | Expediente del socio | Número único por empresa; estado: prospecto, activo, vencido, suspendido, inactivo, baja |
+| member_notes / member_documents | Notas internas y archivos | Archivos fuera de `public/`, tipo real validado |
+| membership_plans (+ _branches) | Catálogo de planes | Precio, vigencia, accesos, sesiones, horario, sucursales, congelamiento, renovación |
+| member_memberships | Membresía vendida | `plan_snapshot` copia precio y condiciones al vender; estado: activa, congelada, vencida, cancelada, sustituida |
+| membership_periods | Cada venta, renovación o extensión | **Trigger:** no se modifica ni elimina |
+| membership_freezes | Congelamientos | Política del plan (máx. días y veces) |
+| receivables | Cuentas por cobrar | **CHECK:** total = importe − descuento; pagado ≤ total; saldo = total − pagado; no "pagada" con saldo |
+| payment_methods | Métodos configurables por empresa | Tipo para el corte: efectivo, transferencia, tarjeta, terminal, otro |
+| payments | Pagos | Folio e `idempotency_key` únicos por empresa; **triggers:** no se borran ni cambian importe/fecha/socio/caja |
+| payment_applications | Qué cuenta liquida cada pago | No se borran; el excedente queda como anticipo |
+| payment_reversals | Reverso autorizado (uno por pago) | Requiere permiso `payments.authorize` y caja abierta |
+| cash_registers / cash_sessions | Cajas y turnos | Un turno abierto por caja (índice único); **trigger:** corte cerrado no se modifica |
+| cash_movements / cash_counts | Movimientos y arqueos | **Triggers:** inmutables; no se insertan en cortes cerrados |
+| expense_categories / suppliers / expenses | Egresos | Cancelación con motivo; si salió de caja abierta, se devuelve con un movimiento nuevo |
+
+## 4. Modelo global (fases 3–6, vista de alto nivel)
 
 ```mermaid
 erDiagram

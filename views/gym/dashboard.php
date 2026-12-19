@@ -12,8 +12,8 @@ $catalog = app()->config('saas.features');
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <div class="stat"><p class="stat-label">Plan</p><p class="stat-value"><?= e($sub['plan_name'] ?? '—') ?></p>
     <p class="stat-foot"><?= $sub ? ui_badge(label('sub_status', $sub['status']), status_tone($sub['status'])) . ' vence ' . e(local_date($sub['ends_on'])) : '' ?></p></div>
-  <?php foreach (['max_branches' => 'Sucursales', 'max_users' => 'Usuarios activos'] as $k => $txt):
-      $limit = (int) ($features[$k] ?? 0); $used = $usage[$k]; $pct = $limit > 0 ? min(100, (int) round($used / $limit * 100)) : 0; ?>
+  <?php foreach (['max_members' => 'Socios activos del plan', 'max_branches' => 'Sucursales'] as $fk => $txt):
+      $limit = (int) ($features[$fk] ?? 0); $used = $usage[$fk]; $pct = $limit > 0 ? min(100, (int) round($used / $limit * 100)) : 0; ?>
     <div class="stat"><p class="stat-label"><?= e($txt) ?></p>
       <p class="stat-value"><?= $used ?> <span class="text-base font-normal text-slate-400">/ <?= e(feature_value((string) $limit, 'limit')) ?></span></p>
       <?php if ($limit > 0): ?><div class="progress mt-3"><div class="progress-bar <?= $pct >= 90 ? 'bg-red-500' : 'bg-brand-600' ?>" style="width: <?= $pct ?>%"></div></div><?php endif ?>
@@ -24,26 +24,50 @@ $catalog = app()->config('saas.features');
     <p class="stat-foot"><?= $locked ? ui_badge("$locked cuenta(s) bloqueada(s)", 'red') : ui_badge('Sin bloqueos', 'green') ?></p></div>
 </div>
 
+<?php if (can('payments.view') || can('members.view')): $k = $kpi; ?>
+<div class="mt-6 flex items-center justify-between">
+  <h2 class="text-lg font-semibold">Operación <?= $allBranches ? '· todas las sucursales' : '· sucursal activa' ?></h2>
+  <?php if (tenant()->hasAllBranches()): ?><a class="link text-sm" href="<?= e(url($allBranches ? '/app' : '/app?all=1')) ?>"><?= $allBranches ? 'Ver sucursal activa' : 'Ver todas las sucursales' ?></a><?php endif ?>
+</div>
+<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <a href="<?= e(url('/app/members?status=active')) ?>" class="stat"><p class="stat-label">Socios activos</p><p class="stat-value"><?= number_format($k['active']) ?></p><p class="stat-foot"><?= (int) $k['new_month'] ?> nuevos este mes</p></a>
+  <a href="<?= e(url('/app/members?expiring=1')) ?>" class="stat"><p class="stat-label">Por vencer (7 días)</p><p class="stat-value"><?= number_format($k['expiring']) ?></p><p class="stat-foot"><?= (int) $k['expired'] ?> vencidos</p></a>
+  <?php if (can('payments.view')): ?>
+  <a href="<?= e(url('/app/payments')) ?>" class="stat"><p class="stat-label">Ingresos de hoy</p><p class="stat-value"><?= e(money($k['income_today'])) ?></p><p class="stat-foot"><?= (int) $k['payments_today'] ?> pagos · mes <?= e(money($k['income_month'])) ?></p></a>
+  <a href="<?= e(url('/app/receivables')) ?>" class="stat"><p class="stat-label">Cartera vencida</p><p class="stat-value <?= $k['overdue'] > 0 ? 'text-red-600' : '' ?>"><?= e(money($k['overdue'])) ?></p><p class="stat-foot">Saldos con fecha vencida</p></a>
+  <?php endif ?>
+</div>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
-  <section class="card lg:col-span-2">
-    <h2 class="card-title">Indicadores operativos</h2>
-    <p class="card-subtitle">Socios, cobranza, asistencias, clases y ventas se activan conforme se liberan los módulos.</p>
-    <ul class="mt-4 grid gap-3 sm:grid-cols-2 text-sm">
-      <li class="roadmap"><span>Socios, membresías, cobranza y caja</span><?= ui_badge('Fase 2', 'gray') ?></li>
+  <?php if (can('payments.view')): ?>
+  <section class="card lg:col-span-2"><h2 class="card-title">Ingresos cobrados por mes</h2>
+    <div class="mt-4 h-60"><canvas data-chart="bar" data-source="chart-income" aria-label="Gráfica de ingresos por mes"></canvas></div>
+    <script type="application/json" id="chart-income"><?= json_encode(['labels' => array_column($k['income_by_month'], 'label'),
+        'datasets' => [['label' => 'Ingresos netos', 'data' => array_column($k['income_by_month'], 'value'), 'color' => '#1f57d0']]], JSON_HEX_TAG) ?></script>
+  </section>
+  <section class="card"><h2 class="card-title">Métodos de pago (mes)</h2>
+    <?php if ($k['by_method']): ?><div class="mt-4 h-60"><canvas data-chart="doughnut" data-source="chart-methods" aria-label="Gráfica de métodos de pago"></canvas></div>
+    <script type="application/json" id="chart-methods"><?= json_encode(['labels' => array_column($k['by_method'], 'name'), 'datasets' => [['label' => 'Importe', 'data' => array_map('floatval', array_column($k['by_method'], 'total'))]]], JSON_HEX_TAG) ?></script>
+    <?php else: ?><p class="mt-3 text-sm text-slate-500">Sin pagos este mes.</p><?php endif ?>
+  </section>
+  <?php endif ?>
+  <section class="card"><h2 class="card-title">Membresías vigentes por plan</h2>
+    <?php if ($k['by_plan']): ?><ul class="mt-3 space-y-2 text-sm"><?php $max = max(array_column($k['by_plan'], 'total')); foreach ($k['by_plan'] as $p): ?>
+      <li><div class="flex justify-between"><span><?= e($p['name']) ?></span><span class="font-medium"><?= (int) $p['total'] ?></span></div>
+        <div class="progress mt-1"><div class="progress-bar bg-brand-600" style="width: <?= (int) round($p['total'] / max(1, $max) * 100) ?>%"></div></div></li>
+    <?php endforeach ?></ul><?php else: ?><p class="mt-3 text-sm text-slate-500">Aún no hay membresías vendidas.</p><?php endif ?>
+  </section>
+  <section class="card"><h2 class="card-title">Sucursales</h2>
+    <ul class="mt-3 divide-y divide-slate-100"><?php foreach ($branches as $b): ?><li class="flex items-center justify-between py-2 text-sm"><span><?= e($b['name']) ?></span><?= ui_badge(label('branch_status', $b['status']), status_tone($b['status'])) ?></li><?php endforeach ?></ul>
+  </section>
+  <section class="card"><h2 class="card-title">Próximos módulos</h2>
+    <ul class="mt-3 space-y-2 text-sm">
       <li class="roadmap"><span>Acceso QR, recepción y asistencias</span><?= ui_badge('Fase 3', 'gray') ?></li>
       <li class="roadmap"><span>Clases, reservaciones y portal del socio</span><?= ui_badge('Fase 4', 'gray') ?></li>
       <li class="roadmap"><span>Punto de venta, inventario y WhatsApp</span><?= ui_badge('Fase 5', 'gray') ?></li>
     </ul>
   </section>
-  <section class="card">
-    <h2 class="card-title">Sucursales</h2>
-    <ul class="mt-3 divide-y divide-slate-100">
-      <?php foreach ($branches as $b): ?>
-        <li class="flex items-center justify-between py-2 text-sm"><span><?= e($b['name']) ?></span><?= ui_badge(label('branch_status', $b['status']), status_tone($b['status'])) ?></li>
-      <?php endforeach ?>
-    </ul>
-  </section>
 </div>
+<?php endif ?>
 
 <?php if ($recent): ?>
 <section class="card mt-6">

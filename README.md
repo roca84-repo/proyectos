@@ -2,7 +2,7 @@
 
 Plataforma SaaS para administrar gimnasios, estudios fitness y boxes de CrossFit: varias empresas, varias sucursales y varios usuarios, con información totalmente separada por empresa.
 
-**Estado:** Fase 1 terminada (núcleo: autenticación, verificación en dos pasos, roles y permisos, multiempresa, sucursales, usuarios, panel SaaS, suscripciones, soporte y auditoría). Avance detallado en [`docs/04-avance.md`](docs/04-avance.md).
+**Estado:** Fases 1 y 2 terminadas: núcleo (autenticación, verificación en dos pasos, roles, multiempresa, panel SaaS, auditoría) y operación (socios, membresías, cobranza, caja, egresos y reportes). Avance detallado en [`docs/04-avance.md`](docs/04-avance.md).
 
 | Documento | Contenido |
 |---|---|
@@ -78,7 +78,7 @@ Requieren una base vacía cuyo nombre contenga `test` (se borra y recrea en cada
 TEST_DB_DATABASE=gymcontrol_test TEST_DB_USERNAME=usuario TEST_DB_PASSWORD=clave php tests/run.php
 ```
 
-41 pruebas y 192 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, auditoría y carga de todas las pantallas.
+57 pruebas y 355 verificaciones: unitarias (TOTP, cifrado, validación), autenticación y fuerza bruta, aislamiento entre empresas, permisos, límites del plan (incluida concurrencia real con dos procesos), suscripciones, socios, membresías, pagos parciales, idempotencia, reversos, cortes de caja, egresos, reportes, auditoría y carga de todas las pantallas.
 
 ## Comandos
 

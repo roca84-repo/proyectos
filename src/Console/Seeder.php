@@ -15,7 +15,11 @@ final class Seeder
 
     public function run(): array
     {
-        return array_merge($this->permissions(), $this->plans());
+        $out = array_merge($this->permissions(), $this->plans());
+        foreach ($this->db->all('SELECT id FROM organizations') as $o) {
+            (new \App\Domain\Tenancy\OrganizationDefaults($this->db))->ensure((int) $o['id']);
+        }
+        return $out;
     }
 
     /** Sincroniza el catálogo de permisos y agrega los nuevos permisos a los roles cuyas plantillas los incluyen. */

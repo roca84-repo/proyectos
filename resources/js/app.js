@@ -6,6 +6,15 @@ Chart.register(BarController, BarElement, CategoryScale, LinearScale, DoughnutCo
 
 // Estado del layout (Alpine se carga después y lee este componente).
 document.addEventListener('alpine:init', () => {
+  const mxn = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+  // Pantalla de cobro: total seleccionado, pago parcial/anticipo y referencia obligatoria por método.
+  window.Alpine.data('cobro', (cfg) => ({
+    recs: cfg.recs, selected: cfg.selected, methods: cfg.methods, method: cfg.methods[0]?.id ?? null, amount: '',
+    init() { const t = this.selectedTotal(); this.amount = t > 0 ? t.toFixed(2) : ''; this.$watch('selected', () => { const s = this.selectedTotal(); if (s > 0) this.amount = s.toFixed(2); }); },
+    selectedTotal() { return this.recs.filter((r) => this.selected.includes(r.id)).reduce((a, r) => a + r.balance, 0); },
+    needsRef() { return !!this.methods.find((m) => m.id === this.method)?.ref; },
+    fmt(v) { return mxn.format(Number(v) || 0); },
+  }));
   window.Alpine.data('layout', () => ({
     mobileOpen: false,
     collapsed: (() => { try { return localStorage.getItem('gc.sidebar') === '1'; } catch (e) { return false; } })(),

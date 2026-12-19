@@ -70,6 +70,13 @@ return [
         'ticket_type' => ['ticket' => 'Ticket', 'incidencia' => 'Incidencia'],
         'sub_event' => ['created' => 'Alta', 'renewed' => 'Renovación', 'plan_changed' => 'Cambio de plan', 'suspended' => 'Suspensión',
             'reactivated' => 'Reactivación', 'cancelled' => 'Cancelación', 'expired' => 'Expiración', 'past_due' => 'Vencimiento'],
+        'member_status' => ['prospect' => 'Prospecto', 'active' => 'Activo', 'expired' => 'Vencido', 'suspended' => 'Suspendido', 'inactive' => 'Inactivo', 'dropped' => 'Baja'],
+        'membership_status' => ['active' => 'Activa', 'frozen' => 'Congelada', 'expired' => 'Vencida', 'cancelled' => 'Cancelada', 'replaced' => 'Sustituida'],
+        'receivable_status' => ['pending' => 'Pendiente', 'partial' => 'Pago parcial', 'paid' => 'Pagada', 'cancelled' => 'Cancelada'],
+        'payment_status' => ['confirmed' => 'Confirmado', 'reversed' => 'Reversado'],
+        'period_type' => ['initial' => 'Venta', 'renewal' => 'Renovación', 'early_renewal' => 'Renovación anticipada', 'plan_change' => 'Cambio de plan',
+            'freeze_extension' => 'Extensión por congelamiento', 'reactivation' => 'Reactivación'],
+        'cash_movement' => ['opening' => 'Fondo inicial', 'payment' => 'Cobro', 'reversal' => 'Reverso', 'income' => 'Entrada', 'expense' => 'Egreso', 'withdrawal' => 'Retiro'],
         'weekday' => ['mon' => 'Lunes', 'tue' => 'Martes', 'wed' => 'Miércoles', 'thu' => 'Jueves', 'fri' => 'Viernes', 'sat' => 'Sábado', 'sun' => 'Domingo'],
     ],
 ];

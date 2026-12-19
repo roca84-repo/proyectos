@@ -1,6 +1,6 @@
 <?php App\Core\View::extend('layouts/app', ['title' => 'Búsqueda']); ?>
 <div class="page-header"><h1 class="page-title">Resultados para «<?= e($q) ?>»</h1></div>
-<?php if (mb_strlen($q) < 2): ?>
+<?php if (mb_strlen($q) < 2 && !ctype_digit($q)): ?>
   <?= ui_empty('Escribe al menos 2 caracteres.') ?>
 <?php elseif (!$results): ?>
   <?= ui_empty('Sin resultados', 'Prueba con otro nombre o correo.') ?>

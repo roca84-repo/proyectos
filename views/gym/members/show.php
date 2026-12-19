@@ -1,0 +1,267 @@
+<?php
+$name = $member['first_name'] . ' ' . $member['last_name'];
+App\Core\View::extend('layouts/app', ['title' => $name, 'breadcrumbs' => [['Socios', '/app/members'], ['#' . $member['member_number'] . ' ' . $name, null]]]);
+$tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'notas' => 'Notas', 'documentos' => 'Documentos'];
+if (can('audit.view')) { $tabs['historial'] = 'Historial'; }
+$link = fn (string $t) => url("/app/members/{$member['id']}?tab=$t");
+$colors = ['green' => 'bg-green-500', 'yellow' => 'bg-amber-400', 'red' => 'bg-red-500'];
+$planOptions = [];
+foreach ($plans as $p) { $planOptions[$p['id']] = $p['name'] . ' · ' . money($p['price']) . ' · ' . App\Domain\Memberships\MembershipService::TYPES[$p['duration_type']]; }
+$canDiscount = can('discounts.authorize');
+?>
+<div class="page-header">
+  <div class="flex items-center gap-4">
+    <?php if ($member['photo_path']): ?>
+      <img src="<?= e(url("/app/members/{$member['id']}/photo")) ?>" alt="Fotografía de <?= e($name) ?>" class="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200">
+    <?php else: ?>
+      <div class="grid h-20 w-20 place-items-center rounded-xl bg-brand-100 text-2xl font-semibold text-brand-800"><?= e(mb_strtoupper(mb_substr($member['first_name'], 0, 1) . mb_substr($member['last_name'], 0, 1))) ?></div>
+    <?php endif ?>
+    <div>
+      <h1 class="page-title"><?= e($name) ?></h1>
+      <p class="page-subtitle">Socio #<?= (int) $member['member_number'] ?> · <?= e($member['branch_name']) ?> · desde <?= e(local_date($member['registered_on'])) ?></p>
+      <p class="mt-1"><?= ui_badge(label('member_status', $member['status']), status_tone($member['status'])) ?></p>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <?php if (can('payments.create')): ?><a class="btn btn-primary" href="<?= e(url('/app/payments/create?member_id=' . $member['id'])) ?>"><?= icon('card', 'h-4 w-4') ?> Cobrar</a><?php endif ?>
+    <?php if (can('members.update')): ?><a class="btn btn-secondary" href="<?= e(url("/app/members/{$member['id']}/edit")) ?>">Editar</a><?php endif ?>
+  </div>
+</div>
+
+<nav class="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Secciones del expediente">
+  <?php foreach ($tabs as $k => $t): ?>
+    <a href="<?= e($link($k)) ?>" class="whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium <?= $tab === $k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800' ?>"><?= e($t) ?></a>
+  <?php endforeach ?>
+</nav>
+
+<?php if ($tab === 'resumen'): ?>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card">
+    <h2 class="card-title">Derecho de acceso</h2>
+    <p class="card-subtitle">Calculado por separado del estado de la membresía y del pago.</p>
+    <div class="mt-4 flex items-center gap-3">
+      <span class="h-10 w-10 shrink-0 rounded-full <?= $colors[$access['color']] ?>" aria-hidden="true"></span>
+      <div><p class="font-semibold"><?= e($access['label']) ?></p>
+        <?php foreach ($access['reasons'] as $why): ?><p class="text-sm text-slate-600"><?= e($why) ?></p><?php endforeach ?></div>
+    </div>
+    <p class="mt-3 text-xs text-slate-500">Validado para la sucursal activa. El registro de entradas llega en la Fase 3.</p>
+  </section>
+  <section class="card">
+    <h2 class="card-title">Saldo</h2>
+    <dl class="mt-3 space-y-2 text-sm">
+      <div class="flex justify-between"><dt class="text-slate-500">Por pagar</dt><dd class="font-semibold <?= $balance['owed'] > 0 ? 'text-red-700' : '' ?>"><?= e(money($balance['owed'])) ?></dd></div>
+      <div class="flex justify-between"><dt class="text-slate-500">Saldo a favor (anticipos)</dt><dd class="font-semibold"><?= e(money($balance['credit'])) ?></dd></div>
+    </dl>
+    <?php if ($balance['owed'] > 0 && $balance['credit'] > 0 && can('payments.create')): ?>
+      <div class="mt-3"><?= ui_post_button("/app/members/{$member['id']}/apply-credit", 'Aplicar saldo a favor', '¿Usar el saldo a favor para pagar las cuentas pendientes?') ?></div>
+    <?php endif ?>
+  </section>
+  <section class="card">
+    <h2 class="card-title">Contacto</h2>
+    <dl class="mt-3 space-y-1.5 text-sm">
+      <div><dt class="inline text-slate-500">Teléfono:</dt> <dd class="inline"><?= e($member['phone'] ?: '—') ?></dd></div>
+      <div><dt class="inline text-slate-500">WhatsApp:</dt> <dd class="inline"><?= e($member['whatsapp'] ?: '—') ?></dd></div>
+      <div><dt class="inline text-slate-500">Correo:</dt> <dd class="inline"><?= e($member['email'] ?: '—') ?></dd></div>
+      <div><dt class="inline text-slate-500">Nacimiento:</dt> <dd class="inline"><?= e(local_date($member['birth_date'])) ?></dd></div>
+      <div><dt class="inline text-slate-500">Emergencia:</dt> <dd class="inline"><?= e(trim(($member['emergency_name'] ?? '') . ' ' . ($member['emergency_phone'] ?? '')) ?: '—') ?></dd></div>
+    </dl>
+    <?php if ($member['notes']): ?><p class="mt-3 rounded-lg bg-slate-50 p-3 text-sm"><?= e($member['notes']) ?></p><?php endif ?>
+  </section>
+</div>
+<?php if (can('members.update')): ?>
+<div class="mt-6 grid gap-6 lg:grid-cols-2">
+  <form method="post" action="<?= e(url("/app/members/{$member['id']}/photo")) ?>" enctype="multipart/form-data" class="card space-y-3" data-loading>
+    <?= csrf_field() ?><h2 class="card-title">Fotografía</h2>
+    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="user" required class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-800">
+    <p class="help">JPG, PNG o WEBP, máximo 3 MB. En el celular puedes tomarla con la cámara.</p>
+    <button class="btn btn-secondary" type="submit">Subir fotografía</button>
+  </form>
+  <form method="post" action="<?= e(url("/app/members/{$member['id']}/status")) ?>" class="card space-y-3" data-confirm="¿Cambiar el estado del socio?">
+    <?= csrf_field() ?><h2 class="card-title">Estado del socio</h2>
+    <?php $opts = ['suspended' => 'Suspender', 'inactive' => 'Marcar inactivo'] + (can('members.delete') ? ['dropped' => 'Dar de baja'] : []);
+      if (in_array($member['status'], App\Domain\Members\MemberService::MANUAL_STATUSES, true)) { $opts = ['reactivate' => 'Reactivar (estado según su membresía)'] + $opts; } ?>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <?= ui_select('status', 'Acción', $opts, null, ['required' => true]) ?>
+      <?= ui_field('reason', 'Motivo', '', ['required' => true, 'maxlength' => 255]) ?>
+    </div>
+    <button class="btn btn-secondary" type="submit">Aplicar</button>
+  </form>
+</div>
+<?php endif ?>
+
+<?php elseif ($tab === 'membresias'): ?>
+<?php if (can('memberships.create')): ?>
+<form method="post" action="<?= e(url("/app/members/{$member['id']}/memberships")) ?>" class="card mb-6 space-y-4" data-loading x-data="{ discount: <?= old('discount') ? 'true' : 'false' ?> }">
+  <?= csrf_field() ?>
+  <h2 class="card-title">Vender membresía</h2>
+  <?php if (!$plans): ?><p class="text-sm text-slate-600">No hay planes activos. <a class="link" href="<?= e(url('/app/membership-plans/create')) ?>">Crea un plan</a>.</p><?php else: ?>
+  <div class="grid gap-4 sm:grid-cols-3">
+    <?= ui_select('membership_plan_id', 'Plan', $planOptions, null, ['required' => true, 'wrap' => 'sm:col-span-2']) ?>
+    <?= ui_field('starts_on', 'Inicia', today_local(), ['type' => 'date', 'required' => true]) ?>
+  </div>
+  <?php if ($canDiscount): ?>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="checkbox" x-model="discount"> Aplicar descuento</label>
+    <div class="grid gap-4 sm:grid-cols-3" x-show="discount" x-cloak>
+      <?= ui_field('discount', 'Descuento ($)', '', ['type' => 'number', 'step' => '0.01', 'min' => 0]) ?>
+      <?= ui_field('discount_reason', 'Motivo del descuento', '', ['wrap' => 'sm:col-span-2']) ?>
+    </div>
+  <?php endif ?>
+  <div class="flex flex-wrap gap-2">
+    <?php if (can('payments.create')): ?><button class="btn btn-primary" type="submit" name="charge_now" value="1">Vender y cobrar</button><?php endif ?>
+    <button class="btn btn-secondary" type="submit">Vender y cobrar después</button>
+  </div>
+  <?php endif ?>
+</form>
+<?php endif ?>
+
+<?php if (!$memberships): ?>
+  <?= ui_empty('Sin membresías', 'Vende la primera membresía con el formulario de arriba.') ?>
+<?php endif ?>
+<?php foreach ($memberships as $mm): $live = in_array($mm['status'], ['active', 'frozen', 'expired'], true); ?>
+  <section class="card mb-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 class="font-semibold"><?= e($mm['snapshot']['name'] ?? $mm['plan_name']) ?> <?= ui_badge(label('membership_status', $mm['status']), status_tone($mm['status'])) ?></h3>
+        <p class="text-sm text-slate-600">Vigencia <?= e(local_date($mm['starts_on'])) ?> – <?= e($mm['ends_on'] ? local_date($mm['ends_on']) : 'sin vencimiento') ?>
+          <?php if ($mm['access_limit'] !== null): ?> · Visitas <?= (int) $mm['accesses_used'] ?>/<?= (int) $mm['access_limit'] ?><?php endif ?>
+          <?php if ($mm['session_limit'] !== null): ?> · Sesiones <?= (int) $mm['sessions_used'] ?>/<?= (int) $mm['session_limit'] ?><?php endif ?></p>
+        <?php if ($mm['cancel_reason']): ?><p class="text-xs text-red-700">Cancelada: <?= e($mm['cancel_reason']) ?></p><?php endif ?>
+      </div>
+      <?php if ($live): ?>
+      <div class="flex flex-wrap gap-2" x-data="{ act: '' }">
+        <?php if (can('memberships.create') && $mm['status'] !== 'frozen'): ?><button type="button" class="btn btn-secondary btn-sm" @click="act = act === 'renew' ? '' : 'renew'">Renovar</button><?php endif ?>
+        <?php if (can('memberships.update')): ?>
+          <?php if ($mm['status'] === 'frozen'): ?><?= ui_post_button("/app/memberships/{$mm['id']}/unfreeze", 'Reactivar', '¿Reactivar? La vigencia se extiende por los días congelados.', 'btn btn-secondary btn-sm') ?>
+          <?php elseif ($mm['status'] === 'active' && !empty($mm['snapshot']['freeze_policy']['allowed'])): ?><button type="button" class="btn btn-secondary btn-sm" @click="act = act === 'freeze' ? '' : 'freeze'">Congelar</button><?php endif ?>
+          <button type="button" class="btn btn-secondary btn-sm" @click="act = act === 'plan' ? '' : 'plan'">Cambiar plan</button>
+        <?php endif ?>
+        <?php if (can('memberships.cancel')): ?><button type="button" class="btn btn-danger-soft btn-sm" @click="act = act === 'cancel' ? '' : 'cancel'">Cancelar</button><?php endif ?>
+        <div class="w-full"></div>
+        <form x-show="act === 'renew'" x-cloak method="post" action="<?= e(url("/app/memberships/{$mm['id']}/renew")) ?>" class="subpanel w-full space-y-3" data-loading>
+          <?= csrf_field() ?>
+          <p class="text-sm">Se agrega un periodo nuevo con el precio vigente del plan. Si aún está vigente, inicia al día siguiente del vencimiento.</p>
+          <?php if ($canDiscount): ?><div class="grid gap-3 sm:grid-cols-2"><?= ui_field('discount', 'Descuento ($)', '', ['type' => 'number', 'step' => '0.01', 'min' => 0]) ?><?= ui_field('discount_reason', 'Motivo', '') ?></div><?php endif ?>
+          <div class="flex gap-2"><?php if (can('payments.create')): ?><button class="btn btn-primary btn-sm" name="charge_now" value="1">Renovar y cobrar</button><?php endif ?><button class="btn btn-secondary btn-sm">Renovar</button></div>
+        </form>
+        <form x-show="act === 'freeze'" x-cloak method="post" action="<?= e(url("/app/memberships/{$mm['id']}/freeze")) ?>" class="subpanel grid w-full gap-3 sm:grid-cols-3" data-loading>
+          <?= csrf_field() ?>
+          <?= ui_field('days', 'Días' . (!empty($mm['snapshot']['freeze_policy']['max_days']) ? ' (máx. ' . (int) $mm['snapshot']['freeze_policy']['max_days'] . ')' : ''), '', ['type' => 'number', 'min' => 1, 'required' => true]) ?>
+          <?= ui_field('reason', 'Motivo', '', ['required' => true, 'wrap' => 'sm:col-span-2']) ?>
+          <div><button class="btn btn-primary btn-sm">Congelar</button></div>
+        </form>
+        <form x-show="act === 'plan'" x-cloak method="post" action="<?= e(url("/app/memberships/{$mm['id']}/change-plan")) ?>" class="subpanel grid w-full gap-3 sm:grid-cols-3" data-confirm="La membresía actual quedará como histórica y se venderá el nuevo plan desde hoy. ¿Continuar?">
+          <?= csrf_field() ?>
+          <?= ui_select('membership_plan_id', 'Nuevo plan', $planOptions, null, ['required' => true, 'wrap' => 'sm:col-span-3']) ?>
+          <?php if ($canDiscount): ?><?= ui_field('discount', 'Descuento ($)', '', ['type' => 'number', 'step' => '0.01', 'min' => 0]) ?><?= ui_field('discount_reason', 'Motivo', '', ['wrap' => 'sm:col-span-2']) ?><?php endif ?>
+          <div><button class="btn btn-primary btn-sm">Cambiar</button></div>
+        </form>
+        <form x-show="act === 'cancel'" x-cloak method="post" action="<?= e(url("/app/memberships/{$mm['id']}/cancel")) ?>" class="subpanel w-full space-y-3" data-confirm="¿Cancelar esta membresía? El socio perderá el acceso.">
+          <?= csrf_field() ?>
+          <?= ui_field('reason', 'Motivo', '', ['required' => true]) ?>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cancel_charges" value="1" class="checkbox"> Cancelar también los cargos sin pagar de esta membresía</label>
+          <button class="btn btn-danger btn-sm">Cancelar membresía</button>
+        </form>
+      </div>
+      <?php endif ?>
+    </div>
+    <div class="table-wrap mt-4"><table class="table text-xs">
+      <thead><tr><th>Movimiento</th><th>Vigencia</th><th>Precio</th><th>Cargo</th><th>Pago</th><th>Registrado</th></tr></thead>
+      <tbody>
+      <?php foreach ($mm['periods'] as $pr): ?>
+        <tr><td><?= e(label('period_type', $pr['type'])) ?><?= $pr['notes'] ? '<p class="text-slate-500">' . e($pr['notes']) . '</p>' : '' ?></td>
+          <td><?= e(local_date($pr['starts_on'])) ?> – <?= e($pr['ends_on'] ? local_date($pr['ends_on']) : '—') ?></td>
+          <td><?= e(money($pr['price'])) ?></td><td class="font-mono"><?= e($pr['folio'] ?? '—') ?></td>
+          <td><?= $pr['receivable_status'] ? ui_badge(label('receivable_status', $pr['receivable_status']), status_tone($pr['receivable_status'])) : '—' ?></td>
+          <td><?= e(local_dt($pr['created_at'])) ?></td></tr>
+      <?php endforeach ?>
+      </tbody>
+    </table></div>
+  </section>
+<?php endforeach ?>
+
+<?php elseif ($tab === 'cuentas'): ?>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2 p-0">
+    <div class="flex items-center justify-between px-5 py-4"><h2 class="card-title">Cuentas por cobrar</h2>
+      <?php if (can('payments.create') && $balance['owed'] > 0): ?><a class="btn btn-primary btn-sm" href="<?= e(url('/app/payments/create?member_id=' . $member['id'])) ?>">Cobrar <?= e(money($balance['owed'])) ?></a><?php endif ?></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Folio</th><th>Concepto</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($receivables as $r): ?>
+        <tr><td class="font-mono text-xs"><?= e($r['folio']) ?></td><td><?= e($r['description']) ?><?= (float) $r['discount'] > 0 ? '<p class="text-xs text-slate-500">Descuento ' . e(money($r['discount'])) . ': ' . e($r['discount_reason']) . '</p>' : '' ?></td>
+          <td><?= e(money($r['total'])) ?></td><td><?= e(money($r['paid'])) ?></td><td class="font-medium"><?= e(money($r['balance'])) ?></td>
+          <td><?= ui_badge(label('receivable_status', $r['status']), status_tone($r['status'])) ?></td>
+          <td class="text-right"><?php if ($r['status'] === 'pending' && can('payments.cancel')): ?>
+            <form method="post" action="<?= e(url("/app/receivables/{$r['id']}/cancel")) ?>" data-confirm="¿Cancelar este cargo? No se elimina; queda como cancelado." class="inline">
+              <?= csrf_field() ?><input type="hidden" name="reason" value="Cancelado desde el expediente"><button class="btn btn-danger-soft btn-sm">Cancelar</button></form>
+          <?php endif ?></td></tr>
+      <?php endforeach ?>
+      <?php if (!$receivables): ?><tr><td colspan="7" class="text-center text-slate-500">Sin cargos.</td></tr><?php endif ?>
+      </tbody>
+    </table></div>
+  </section>
+  <?php if (can('payments.create')): ?>
+  <form method="post" action="<?= e(url("/app/members/{$member['id']}/charges")) ?>" class="card h-fit space-y-3" data-loading>
+    <?= csrf_field() ?><h2 class="card-title">Agregar cargo</h2><p class="card-subtitle">Inscripción, reposición de credencial u otro concepto.</p>
+    <?= ui_field('description', 'Concepto', '', ['required' => true]) ?>
+    <?= ui_field('amount', 'Importe', '', ['type' => 'number', 'step' => '0.01', 'min' => '0.01', 'required' => true]) ?>
+    <?php if ($canDiscount): ?><?= ui_field('discount', 'Descuento', '', ['type' => 'number', 'step' => '0.01', 'min' => 0]) ?><?= ui_field('discount_reason', 'Motivo del descuento', '') ?><?php endif ?>
+    <button class="btn btn-secondary w-full">Agregar cargo</button>
+  </form>
+  <?php endif ?>
+</div>
+<section class="card mt-6 p-0">
+  <h2 class="card-title px-5 py-4">Pagos</h2>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Folio</th><th>Fecha</th><th>Método</th><th>Importe</th><th>Aplicado</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($payments as $p): ?>
+      <tr><td class="font-mono text-xs"><a class="link" href="<?= e(url("/app/payments/{$p['id']}")) ?>"><?= e($p['folio']) ?></a></td><td><?= e(local_dt($p['paid_at'])) ?></td>
+        <td><?= e($p['method_name']) ?></td><td><?= e(money($p['amount'])) ?></td><td><?= e(money($p['applied_amount'])) ?></td>
+        <td><?= ui_badge(label('payment_status', $p['status']), status_tone($p['status'])) ?></td>
+        <td class="text-right"><a class="btn btn-secondary btn-sm" href="<?= e(url("/app/payments/{$p['id']}/receipt")) ?>" target="_blank" rel="noopener">Recibo</a></td></tr>
+    <?php endforeach ?>
+    <?php if (!$payments): ?><tr><td colspan="7" class="text-center text-slate-500">Sin pagos.</td></tr><?php endif ?>
+    </tbody>
+  </table></div>
+</section>
+
+<?php elseif ($tab === 'notas'): ?>
+<?php if (can('members.update')): ?>
+<form method="post" action="<?= e(url("/app/members/{$member['id']}/notes")) ?>" class="card mb-6 space-y-3" data-loading>
+  <?= csrf_field() ?><?= ui_field('body', 'Nota interna', '', ['type' => 'textarea', 'rows' => 3, 'required' => true, 'help' => 'Solo la ve el personal.']) ?>
+  <button class="btn btn-primary">Agregar nota</button>
+</form>
+<?php endif ?>
+<?php foreach ($notes as $n): ?>
+  <div class="card mb-3"><p class="text-xs text-slate-500"><?= e($n['user_name']) ?> · <?= e(local_dt($n['created_at'])) ?></p><p class="mt-1 whitespace-pre-line text-sm"><?= e($n['body']) ?></p></div>
+<?php endforeach ?>
+<?php if (!$notes): ?><?= ui_empty('Sin notas') ?><?php endif ?>
+
+<?php elseif ($tab === 'documentos'): ?>
+<?php if (can('members.update')): ?>
+<form method="post" action="<?= e(url("/app/members/{$member['id']}/documents")) ?>" enctype="multipart/form-data" class="card mb-6 flex flex-wrap items-end gap-3" data-loading>
+  <?= csrf_field() ?>
+  <div class="flex-1"><label class="label" for="doc">Documento (PDF, JPG o PNG, máx. 5 MB)</label>
+    <input id="doc" type="file" name="document" accept="application/pdf,image/jpeg,image/png" required class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-brand-800"></div>
+  <button class="btn btn-primary">Subir</button>
+</form>
+<?php endif ?>
+<ul class="card divide-y divide-slate-100 p-0">
+  <?php foreach ($documents as $d): ?>
+    <li class="flex items-center justify-between px-5 py-3 text-sm"><a class="link" href="<?= e(url("/app/members/{$member['id']}/documents/{$d['id']}")) ?>" target="_blank" rel="noopener"><?= e($d['original_name']) ?></a>
+      <span class="text-slate-500"><?= number_format($d['size'] / 1024) ?> KB · <?= e(local_dt($d['created_at'])) ?></span></li>
+  <?php endforeach ?>
+  <?php if (!$documents): ?><li class="px-5 py-6 text-center text-sm text-slate-500">Sin documentos.</li><?php endif ?>
+</ul>
+
+<?php elseif ($tab === 'historial'): ?>
+<ul class="card divide-y divide-slate-100 p-0 text-sm">
+  <?php foreach ($history as $h): ?>
+    <li class="flex justify-between gap-4 px-5 py-3"><span><span class="font-mono text-xs text-slate-500"><?= e($h['action']) ?></span> · <?= e($h['user_name'] ?? 'Sistema') ?>
+      <?php if ($h['new_values']): ?><span class="block truncate text-xs text-slate-500" title="<?= e($h['new_values']) ?>"><?= e(mb_substr($h['new_values'], 0, 140)) ?></span><?php endif ?></span>
+      <span class="whitespace-nowrap text-slate-500"><?= e(local_dt($h['created_at'])) ?></span></li>
+  <?php endforeach ?>
+  <?php if (!$history): ?><li class="px-5 py-6 text-center text-slate-500">Sin movimientos.</li><?php endif ?>
+</ul>
+<?php endif ?>

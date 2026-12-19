@@ -25,7 +25,15 @@ final class Migrator
             }
             $sql = file_get_contents($file);
             $optional = str_contains($sql, '@optional');
-            $statements = array_filter(array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', preg_replace('/^\s*--.*$/m', '', $sql))));
+            if (str_contains($sql, '-- @statement')) {
+                // Archivos con triggers/bloques BEGIN…END: las sentencias se separan con el marcador.
+                $statements = array_filter(array_map(
+                    fn ($s) => rtrim(trim(preg_replace('/^\s*--.*$/m', '', $s)), ';'),
+                    explode('-- @statement', $sql)
+                ));
+            } else {
+                $statements = array_filter(array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', preg_replace('/^\s*--.*$/m', '', $sql))));
+            }
             try {
                 foreach ($statements as $stmt) {
                     $this->db->pdo()->exec($stmt); // DDL de MySQL hace commit implícito

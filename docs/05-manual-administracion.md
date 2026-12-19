@@ -66,3 +66,47 @@ Toda acción relevante queda registrada con usuario, sucursal, fecha, IP y valor
 ## Parte C · Todos los usuarios
 
 **Mi cuenta** (menú de tu nombre): cambia tu contraseña (cierra tus otras sesiones), administra la verificación en dos pasos y revisa o cierra sesiones en otros dispositivos. Si olvidaste tu contraseña, usa *¿Olvidaste tu contraseña?* en la pantalla de acceso; el enlace vence en 60 minutos y sirve una sola vez.
+
+## Parte D · Operación diaria (Fase 2)
+
+### Antes de empezar
+1. **Planes de membresía** (Administración → Planes de membresía): crea lo que vendes. Para cada plan define precio, tipo de vigencia (diaria, semanal, quincenal, mensual, trimestral, semestral, anual, por visitas, por sesiones o personalizada), número de accesos, horario y días permitidos, sucursales, si se puede congelar y con qué límites, y hasta cuántos días antes se puede renovar.
+2. **Métodos de pago** (Configuración → Métodos de pago): vienen Efectivo, Transferencia, Tarjeta y Terminal bancaria. Puedes agregar otros y pedir referencia obligatoria.
+3. **Duplicados** (Configuración): elige si se avisa de socios repetidos por teléfono, correo o nombre + fecha de nacimiento.
+
+### Socios
+- **Nuevo socio:** solo nombre y apellidos son obligatorios. Si el sistema encuentra a alguien parecido, te muestra quién es; si es otra persona, marca «Confirmo que es una persona distinta».
+- **Importar:** Socios → Importar. Descarga la plantilla, llénala en Excel y guárdala como *CSV UTF-8*. Las filas con errores se omiten y se listan.
+- **Expediente:** resumen (derecho de acceso, saldo, contacto), membresías, cuentas y pagos, notas internas, documentos e historial.
+- **Estados:** Prospecto (sin membresía), Activo, Vencido se calculan solos. Suspendido, Inactivo y Baja son manuales y piden motivo; «Reactivar» regresa al estado calculado.
+
+### Membresías
+- **Vender:** en el expediente → Membresías. «Vender y cobrar» te lleva directo a la pantalla de cobro.
+- **Renovar:** si aún está vigente, el nuevo periodo empieza al día siguiente del vencimiento (renovación anticipada); si ya venció, empieza hoy. Se cobra el precio vigente del plan.
+- **Congelar / Reactivar:** al reactivar, la vigencia se extiende por los días congelados. Si se cumple el plazo, el sistema la reactiva solo.
+- **Cambiar plan:** la membresía actual queda como histórica y se vende el nuevo plan desde hoy.
+- **Cancelar:** pide motivo; opcionalmente cancela los cargos que no se hayan pagado.
+- Cambiar el precio de un plan **no** modifica lo ya vendido. Los periodos de cada membresía nunca se editan.
+
+### Cobrar (recepción y caja)
+1. **Abre la caja** al iniciar el turno (Caja → Abrir caja) con el efectivo del fondo.
+2. **Cobrar:** busca al socio por nombre, número o teléfono; aparecen sus cuentas pendientes ya seleccionadas y el importe. Elige el método y registra.
+   - Si cobras **menos**, queda saldo pendiente (pago parcial).
+   - Si cobras **más**, el excedente queda como **anticipo** (saldo a favor), que puedes aplicar después desde el expediente.
+   - Si el botón se presiona dos veces o se recarga la página, **no** se cobra dos veces.
+3. **Recibo:** en el pago → «Recibo PDF» (formato ticket). Es un comprobante interno; **no es CFDI**.
+4. **Descuentos:** solo los aplica quien tiene el permiso «Autorizar descuentos», con motivo; quedan auditados.
+
+### Corregir un pago
+Los pagos **no se borran**. Un usuario con permiso de autorizar abre el pago → «Reversar», escribe el motivo y confirma. El pago queda marcado como reversado, las cuentas recuperan su saldo y la salida queda en la caja abierta.
+
+### Caja y corte
+- **Entradas y retiros** de efectivo con motivo (no se puede retirar más de lo que hay).
+- **Arqueo:** cuenta el efectivo a mitad del turno para detectar diferencias a tiempo.
+- **Cerrar caja (corte):** captura el efectivo contado. El sistema calcula lo esperado (fondo + cobros en efectivo − retiros − egresos), la diferencia, y separa transferencias, tarjeta y terminal. **Un corte cerrado no se puede modificar.**
+
+### Egresos
+Registra gastos con categoría, proveedor y comprobante (PDF, XML o foto). Si lo pagas con efectivo de la caja, marca la casilla y sale del corte. Cancelar un egreso pide motivo; si la caja sigue abierta, el efectivo regresa con un movimiento nuevo.
+
+### Reportes
+Reportes → elige uno, filtra por periodo, sucursal, método o usuario y exporta a Excel (CSV). «Cobrado vs. devengado» separa el dinero recibido del servicio ya prestado y muestra los anticipos.

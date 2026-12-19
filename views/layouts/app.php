@@ -20,17 +20,32 @@ $nav = $isSaas ? [
     ['/saas/audit', 'Auditoría', 'list', true],
 ] : [
     ['/app', 'Dashboard', 'home', can('dashboard.view')],
+    ['—', 'Operación', '', true],
+    ['/app/members', 'Socios', 'users', can('members.view')],
+    ['/app/payments/create', 'Cobrar', 'card', can('payments.create')],
+    ['/app/payments', 'Pagos', 'list', can('payments.view')],
+    ['/app/receivables', 'Cartera', 'chart', can('payments.view')],
+    ['/app/cash', 'Caja', 'cash', can('cash.view')],
+    ['/app/expenses', 'Egresos', 'receipt', can('expenses.view')],
+    ['/app/reports', 'Reportes', 'chart', can('reports.view')],
+    ['—', 'Administración', '', true],
+    ['/app/membership-plans', 'Planes de membresía', 'layers', can('memberships.view')],
     ['/app/branches', 'Sucursales', 'building', can('branches.view')],
-    ['/app/users', 'Usuarios', 'users', can('users.view')],
+    ['/app/users', 'Usuarios', 'shield', can('users.view')],
     ['/app/roles', 'Roles y permisos', 'shield', can('roles.view')],
     ['/app/subscription', 'Suscripción', 'card', can('subscription.view')],
     ['/app/audit', 'Auditoría', 'list', can('audit.view')],
     ['/app/support', 'Soporte', 'life', can('support.view')],
     ['/app/settings', 'Configuración', 'settings', can('settings.view')],
 ];
-$active = function (string $href) use ($path): bool {
-    return $href === $path || ($href !== '/app' && $href !== '/saas' && str_starts_with($path, $href . '/'));
-};
+// Se marca solo la opción más específica que coincide con la ruta actual.
+$best = '';
+foreach ($nav as [$href]) {
+    if ($href !== '—' && ($href === $path || ($href !== '/app' && $href !== '/saas' && str_starts_with($path, $href . '/'))) && strlen($href) > strlen($best)) {
+        $best = $href;
+    }
+}
+$active = fn (string $href): bool => $href === $best;
 
 // Notificaciones calculadas (sin datos inventados).
 $alerts = [];
@@ -60,6 +75,7 @@ $branches = $org ? db()->all('SELECT id, name FROM branches WHERE organization_i
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
 <title><?= e(($title ?? '') ? $title . ' · ' : '') ?><?= e(app()->config('name')) ?></title>
+<link rel="icon" href="<?= e(url("favicon.svg")) ?>" type="image/svg+xml">
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
 <script defer src="<?= asset('app.js') ?>"></script>
 <script defer src="<?= asset('vendor/alpine.min.js') ?>"></script>
@@ -80,8 +96,9 @@ $branches = $org ? db()->all('SELECT id, name FROM branches WHERE organization_i
         <p class="truncate text-xs text-blue-200"><?= $isSaas ? 'Administración SaaS' : e(label('business_type', $org['business_type'] ?? null)) ?></p>
       </div>
     </div>
-    <nav class="flex-1 space-y-1 p-3" aria-label="Principal">
+    <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Principal">
       <?php foreach ($nav as [$href, $text, $ic, $show]): if (!$show) continue; ?>
+        <?php if ($href === '—'): ?><p class="sidebar-label px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-300/70"><?= e($text) ?></p><?php continue; endif ?>
         <a href="<?= e(url($href)) ?>" class="nav-link <?= $active($href) ? 'nav-active' : '' ?>" title="<?= e($text) ?>">
           <?= icon($ic) ?><span class="sidebar-label"><?= e($text) ?></span>
         </a>
@@ -98,7 +115,7 @@ $branches = $org ? db()->all('SELECT id, name FROM branches WHERE organization_i
       <button type="button" class="btn-icon lg:hidden" @click="mobileOpen = true" aria-label="Abrir menú"><?= icon('menu') ?></button>
       <form action="<?= e(url($isSaas ? '/saas/organizations' : '/app/search')) ?>" method="get" class="relative hidden max-w-md flex-1 sm:block" role="search">
         <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400"><?= icon('search', 'h-4 w-4') ?></span>
-        <input type="search" name="q" value="<?= e(app()->request->query['q'] ?? '') ?>" class="input pl-9" placeholder="<?= $isSaas ? 'Buscar empresa, RFC o correo…' : 'Buscar usuarios o sucursales…' ?>">
+        <input type="search" name="q" value="<?= e(app()->request->query['q'] ?? '') ?>" class="input pl-9" placeholder="<?= $isSaas ? 'Buscar empresa, RFC o correo…' : 'Buscar socio, número, teléfono…' ?>">
       </form>
       <div class="ml-auto flex items-center gap-2">
         <?php if ($org && count($branches) > 0): ?>

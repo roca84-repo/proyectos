@@ -2,7 +2,7 @@
 
 Cada fase termina con: migraciones ejecutadas en limpio, relaciones verificadas, pruebas en verde, permisos y aislamiento verificados, documentación de módulos y actualización de `docs/04-avance.md`.
 
-## Fase 1 — Núcleo (esta entrega)
+## Fase 1 — Núcleo ✅ (entregada 18/12/2026)
 
 | Entregable | Criterio de aceptación |
 |---|---|
@@ -21,7 +21,7 @@ Cada fase termina con: migraciones ejecutadas en limpio, relaciones verificadas,
 
 Escenarios del prompt cubiertos en Fase 1: **1** (dos empresas), **2** (recepcionista vs. funciones administrativas), **9** (límite del plan SaaS).
 
-## Fase 2 — Socios, membresías, cobranza y caja
+## Fase 2 — Socios, membresías, cobranza y caja ✅ (entregada 19/12/2026)
 Socios (expediente, fotos, documentos, duplicados, importación/exportación Excel), planes de membresía, ventas/renovaciones/congelamientos con periodos históricos, cuentas por cobrar, pagos parciales y anticipos, idempotencia, reversos autorizados, recibo PDF ("no constituye CFDI"), cajas con apertura/arqueo/cierre inmutable, egresos.
 Escenarios: 4, 5, 8, 10.
 

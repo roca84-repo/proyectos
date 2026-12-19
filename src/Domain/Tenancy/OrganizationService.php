@@ -48,6 +48,7 @@ final class OrganizationService
             app()->audit()->log('saas.organization.created', 'organization', $orgId, null,
                 ['name' => $org['name'], 'owner' => $owner['email']], organizationId: $orgId, origin: 'saas');
             app()->make(SubscriptionService::class)->create($orgId, $planId, $cycle, null, $trial);
+            (new OrganizationDefaults($this->db))->ensure($orgId);
             return ['organization_id' => $orgId, 'owner_id' => $ownerId];
         });
     }

@@ -99,6 +99,14 @@ function gym_bootstrap(string $base, array $overrides = []): App
         $a->make(PlanLimits::class), $a->make(Gate::class)));
     $app->bind(SupportService::class, fn (App $a) => new SupportService($a->make(Database::class)));
     $app->bind(SaasMetrics::class, fn (App $a) => new SaasMetrics($a->make(Database::class)));
+    $app->bind(\App\Domain\Tenancy\Sequence::class, fn (App $a) => new \App\Domain\Tenancy\Sequence($a->make(Database::class)));
+    $app->bind(\App\Domain\Cash\CashService::class, fn (App $a) => new \App\Domain\Cash\CashService($a->make(Database::class), $a->make(TenantDb::class), $a->make(\App\Domain\Tenancy\Sequence::class)));
+    $app->bind(\App\Domain\Billing\BillingService::class, fn (App $a) => new \App\Domain\Billing\BillingService($a->make(Database::class), $a->make(TenantDb::class),
+        $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class)));
+    $app->bind(\App\Domain\Members\MemberService::class, fn (App $a) => new \App\Domain\Members\MemberService($a->make(Database::class), $a->make(TenantDb::class), $a->make(\App\Domain\Tenancy\Sequence::class)));
+    $app->bind(\App\Domain\Memberships\MembershipService::class, fn (App $a) => new \App\Domain\Memberships\MembershipService($a->make(Database::class), $a->make(TenantDb::class),
+        $a->make(\App\Domain\Billing\BillingService::class), $a->make(\App\Domain\Members\MemberService::class), $a->make(PlanLimits::class)));
+    $app->bind(\App\Domain\Reports\ReportService::class, fn (App $a) => new \App\Domain\Reports\ReportService($a->make(TenantDb::class)));
     $app->bind(Router::class, function () use ($base) {
         $router = new Router();
         (require $base . '/routes.php')($router);

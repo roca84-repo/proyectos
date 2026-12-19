@@ -73,6 +73,68 @@ return function (Router $r): void {
             $r->get('/audit', [Gym\AuditController::class, 'index'], ['can:audit.view']);
             $r->get('/audit/export', [Gym\AuditController::class, 'export'], ['can:audit.export']);
 
+            // ---- Fase 2: socios, membresías, cobranza, caja, egresos, reportes ----
+            $r->get('/members', [Gym\MemberController::class, 'index'], ['can:members.view']);
+            $r->get('/members/create', [Gym\MemberController::class, 'create'], ['can:members.create']);
+            $r->post('/members', [Gym\MemberController::class, 'store'], ['can:members.create']);
+            $r->get('/members/import', [Gym\MemberController::class, 'importForm'], ['can:members.create']);
+            $r->post('/members/import', [Gym\MemberController::class, 'import'], ['can:members.create']);
+            $r->get('/members/import/template', [Gym\MemberController::class, 'template'], ['can:members.create']);
+            $r->get('/members/export', [Gym\MemberController::class, 'export'], ['can:members.export']);
+            $r->get('/members/{id}', [Gym\MemberController::class, 'show'], ['can:members.view']);
+            $r->get('/members/{id}/edit', [Gym\MemberController::class, 'edit'], ['can:members.update']);
+            $r->post('/members/{id}', [Gym\MemberController::class, 'update'], ['can:members.update']);
+            $r->post('/members/{id}/status', [Gym\MemberController::class, 'status'], ['can:members.update']);
+            $r->post('/members/{id}/photo', [Gym\MemberController::class, 'photo'], ['can:members.update']);
+            $r->get('/members/{id}/photo', [Gym\MemberController::class, 'photoShow'], ['can:members.view']);
+            $r->post('/members/{id}/notes', [Gym\MemberController::class, 'note'], ['can:members.update']);
+            $r->post('/members/{id}/documents', [Gym\MemberController::class, 'document'], ['can:members.update']);
+            $r->get('/members/{id}/documents/{doc}', [Gym\MemberController::class, 'documentShow'], ['can:members.view']);
+            $r->post('/members/{id}/memberships', [Gym\MembershipController::class, 'sell'], ['can:memberships.create']);
+            $r->post('/members/{id}/charges', [Gym\ReceivableController::class, 'charge'], ['can:payments.create']);
+            $r->post('/members/{id}/apply-credit', [Gym\PaymentController::class, 'applyCredit'], ['can:payments.create']);
+
+            $r->get('/membership-plans', [Gym\MembershipPlanController::class, 'index'], ['can:memberships.view']);
+            $r->get('/membership-plans/create', [Gym\MembershipPlanController::class, 'create'], ['can:memberships.update']);
+            $r->post('/membership-plans', [Gym\MembershipPlanController::class, 'store'], ['can:memberships.update']);
+            $r->get('/membership-plans/{id}/edit', [Gym\MembershipPlanController::class, 'edit'], ['can:memberships.update']);
+            $r->post('/membership-plans/{id}', [Gym\MembershipPlanController::class, 'update'], ['can:memberships.update']);
+
+            $r->post('/memberships/{id}/renew', [Gym\MembershipController::class, 'renew'], ['can:memberships.create']);
+            $r->post('/memberships/{id}/change-plan', [Gym\MembershipController::class, 'changePlan'], ['can:memberships.update']);
+            $r->post('/memberships/{id}/freeze', [Gym\MembershipController::class, 'freeze'], ['can:memberships.update']);
+            $r->post('/memberships/{id}/unfreeze', [Gym\MembershipController::class, 'unfreeze'], ['can:memberships.update']);
+            $r->post('/memberships/{id}/cancel', [Gym\MembershipController::class, 'cancel'], ['can:memberships.cancel']);
+
+            $r->get('/payments', [Gym\PaymentController::class, 'index'], ['can:payments.view']);
+            $r->get('/payments/create', [Gym\PaymentController::class, 'create'], ['can:payments.create']);
+            $r->post('/payments', [Gym\PaymentController::class, 'store'], ['can:payments.create']);
+            $r->get('/payments/{id}', [Gym\PaymentController::class, 'show'], ['can:payments.view']);
+            $r->get('/payments/{id}/receipt', [Gym\PaymentController::class, 'receipt'], ['can:payments.view']);
+            $r->post('/payments/{id}/reverse', [Gym\PaymentController::class, 'reverse'], ['can:payments.authorize']);
+            $r->get('/receivables', [Gym\ReceivableController::class, 'index'], ['can:payments.view']);
+            $r->post('/receivables/{id}/cancel', [Gym\ReceivableController::class, 'cancel'], ['can:payments.cancel']);
+
+            $r->get('/cash', [Gym\CashController::class, 'index'], ['can:cash.view']);
+            $r->post('/cash/open', [Gym\CashController::class, 'open'], ['can:cash.create']);
+            $r->post('/cash/movement', [Gym\CashController::class, 'movement'], ['can:cash.create']);
+            $r->post('/cash/count', [Gym\CashController::class, 'count'], ['can:cash.create']);
+            $r->post('/cash/sessions/{id}/close', [Gym\CashController::class, 'close'], ['can:cash.create']);
+            $r->get('/cash/sessions/{id}', [Gym\CashController::class, 'show'], ['can:cash.view']);
+
+            $r->get('/expenses', [Gym\ExpenseController::class, 'index'], ['can:expenses.view']);
+            $r->post('/expenses', [Gym\ExpenseController::class, 'store'], ['can:expenses.create']);
+            $r->post('/expenses/catalog', [Gym\ExpenseController::class, 'catalog'], ['can:expenses.create']);
+            $r->post('/expenses/{id}/cancel', [Gym\ExpenseController::class, 'cancel'], ['can:expenses.cancel']);
+            $r->get('/expenses/{id}/receipt', [Gym\ExpenseController::class, 'receipt'], ['can:expenses.view']);
+
+            $r->get('/reports', [Gym\ReportController::class, 'index'], ['can:reports.view']);
+            $r->get('/reports/view', [Gym\ReportController::class, 'show'], ['can:reports.view']);
+            $r->get('/reports/export', [Gym\ReportController::class, 'export'], ['can:reports.export']);
+
+            $r->get('/settings/payment-methods', [Gym\SettingsController::class, 'methods'], ['can:settings.view']);
+            $r->post('/settings/payment-methods', [Gym\SettingsController::class, 'saveMethod'], ['can:settings.update']);
+
             $r->get('/support', [Gym\SupportController::class, 'index'], ['can:support.view']);
             $r->get('/support/create', [Gym\SupportController::class, 'create'], ['can:support.create']);
             $r->post('/support', [Gym\SupportController::class, 'store'], ['can:support.create']);

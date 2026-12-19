@@ -63,6 +63,8 @@ final class DashboardController extends GymController
                  WHERE a.organization_id = :org ORDER BY a.id DESC LIMIT 8') : [],
             'locked' => (int) $this->t()->value('SELECT COUNT(*) FROM users WHERE organization_id = :org AND locked_until > UTC_TIMESTAMP()'),
             'withoutMfa' => (int) $this->t()->value("SELECT COUNT(*) FROM users WHERE organization_id = :org AND status = 'active' AND mfa_enabled_at IS NULL"),
+            'kpi' => $this->service(\App\Domain\Reports\ReportService::class)->dashboard($r->input('all') ? null : tenant()->branchId()),
+            'allBranches' => (bool) $r->input('all'),
         ]);
     }
 
@@ -78,8 +80,14 @@ final class DashboardController extends GymController
     {
         $q = mb_substr((string) $r->input('q', ''), 0, 80);
         $results = [];
-        if (mb_strlen($q) >= 2) {
+        if (mb_strlen($q) >= 2 || ctype_digit($q)) {
             $like = '%' . $q . '%';
+            if (can('members.view')) {
+                foreach (app()->make(\App\Domain\Members\MemberService::class)->search(['q' => $q], 1, 15)['rows'] as $m) {
+                    $results[] = ['type' => 'Socio', 'title' => '#' . $m['member_number'] . ' ' . $m['first_name'] . ' ' . $m['last_name'],
+                        'subtitle' => trim(($m['phone'] ?? '') . ' ' . label('member_status', $m['status'])), 'url' => "/app/members/{$m['id']}"];
+                }
+            }
             if (can('users.view')) {
                 foreach ($this->t()->all('SELECT id, name, email FROM users WHERE organization_id = :org AND (name LIKE :q OR email LIKE :q2) LIMIT 10', ['q' => $like, 'q2' => $like]) as $u) {
                     $results[] = ['type' => 'Usuario', 'title' => $u['name'], 'subtitle' => $u['email'], 'url' => can('users.update') ? "/app/users/{$u['id']}/edit" : '/app/users'];
@@ -329,8 +337,12 @@ final class SettingsController extends GymController
             'name' => 'required|max:150', 'legal_name' => 'nullable|max:200', 'rfc' => 'nullable|rfc', 'email' => 'nullable|email',
             'phone' => 'nullable|phone', 'street' => 'nullable|max:200', 'city' => 'nullable|max:100', 'state' => 'nullable|max:100',
             'postal_code' => 'nullable|postal', 'timezone' => 'required|in:' . implode(',', \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, 'MX')),
-            'business_type' => 'required|in:gym,studio,crossfit',
+            'business_type' => 'required|in:gym,studio,crossfit', 'duplicate_rules' => 'nullable|array',
         ]);
+        $settings = json_decode((string) (db()->value('SELECT settings FROM organizations WHERE id = ?', [tenant()->id()]) ?? '{}'), true) ?: [];
+        $settings['duplicate_rules'] = array_values(array_intersect($d['duplicate_rules'], ['phone', 'email', 'name_birth']));
+        unset($d['duplicate_rules']);
+        $d['settings'] = json_encode($settings);
         $this->service(OrganizationService::class)->update(tenant()->id(), $d);
         flash('success', 'Datos de la empresa actualizados.');
         return redirect('/app/settings');
@@ -360,6 +372,30 @@ final class SettingsController extends GymController
         $this->service(OrganizationService::class)->update(tenant()->id(), ['logo_path' => 'logos/' . tenant()->id() . '/' . $name]);
         flash('success', 'Logotipo actualizado.');
         return redirect('/app/settings');
+    }
+
+    public function methods(Request $r): Response
+    {
+        return view('gym/settings_methods', ['methods' => $this->t()->all('SELECT * FROM payment_methods WHERE organization_id = :org ORDER BY sort_order, name')]);
+    }
+
+    public function saveMethod(Request $r): Response
+    {
+        if ($id = (int) $r->input('toggle_id')) {
+            $m = $this->t()->findOrFail('payment_methods', $id);
+            $this->t()->update('payment_methods', ['is_active' => $m['is_active'] ? 0 : 1], ['id' => $id]);
+            app()->audit()->log('payment_method.toggled', 'payment_method', $id, ['is_active' => $m['is_active']], ['is_active' => $m['is_active'] ? 0 : 1]);
+            flash('success', 'Método actualizado.');
+            return redirect('/app/settings/payment-methods');
+        }
+        $d = $this->validate($r, ['name' => 'required|max:60', 'kind' => 'required|in:cash,transfer,card,terminal,other', 'requires_reference' => 'nullable|in:1']);
+        if ($this->t()->value('SELECT id FROM payment_methods WHERE organization_id = :org AND name = :n', ['n' => $d['name']])) {
+            throw new \DomainException('Ya existe un método con ese nombre.');
+        }
+        $id = $this->t()->insert('payment_methods', ['name' => $d['name'], 'kind' => $d['kind'], 'requires_reference' => (int) !empty($d['requires_reference']), 'sort_order' => 50]);
+        app()->audit()->log('payment_method.created', 'payment_method', $id, null, $d);
+        flash('success', 'Método de pago agregado.');
+        return redirect('/app/settings/payment-methods');
     }
 
     /** Los archivos viven fuera de public/; se sirven solo a usuarios de la empresa. */

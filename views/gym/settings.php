@@ -3,7 +3,8 @@ App\Core\View::extend('layouts/app', ['title' => 'Configuración', 'breadcrumbs'
 $tz = DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, 'MX');
 $edit = can('settings.update');
 ?>
-<div class="page-header"><h1 class="page-title">Configuración de la empresa</h1></div>
+<div class="page-header"><h1 class="page-title">Configuración de la empresa</h1>
+  <a class="btn btn-secondary" href="<?= e(url('/app/settings/payment-methods')) ?>">Métodos de pago</a></div>
 <div class="grid gap-6 lg:grid-cols-3">
   <form method="post" action="<?= e(url('/app/settings')) ?>" class="card space-y-4 lg:col-span-2" data-loading>
     <?= csrf_field() ?>
@@ -19,6 +20,8 @@ $edit = can('settings.update');
       <?= ui_field('state', 'Estado', $org['state']) ?>
       <?= ui_field('postal_code', 'Código postal', $org['postal_code'], ['inputmode' => 'numeric', 'maxlength' => 5]) ?>
       <?= ui_select('timezone', 'Zona horaria', array_combine($tz, $tz), $org['timezone'], ['required' => true]) ?>
+      <?php $dr = (json_decode((string) $org['settings'], true) ?: [])['duplicate_rules'] ?? ['phone', 'email', 'name_birth']; ?>
+      <?= ui_checks('duplicate_rules', 'Avisar de posibles socios duplicados por', ['phone' => 'Teléfono o WhatsApp', 'email' => 'Correo', 'name_birth' => 'Nombre + fecha de nacimiento'], $dr, ['wrap' => 'sm:col-span-2']) ?>
       <div><span class="label">Moneda</span><p class="py-2 text-sm"><?= e($org['currency']) ?> <span class="text-slate-500">(la define el administrador del servicio)</span></p></div>
     </fieldset>
     <?php if ($edit): ?><button class="btn btn-primary" type="submit">Guardar cambios</button><?php endif ?>

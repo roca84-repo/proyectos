@@ -45,3 +45,39 @@ foreach ([['Recepción Norte', 'recepcion@norte.demo.test', 'receptionist'], ['G
 }
 fwrite(STDOUT, "Datos demo creados. Contraseña de todas las cuentas: $pass\n"
     . "  super@demo.test (SaaS) · dueno@norte.demo.test · gerente@norte.demo.test · recepcion@norte.demo.test · duena@sur.demo.test\n");
+
+// ---- Fase 2: planes, socios, membresías, pagos y caja de demostración ----
+$ctx = $app->make(App\Domain\Tenancy\TenantContext::class);
+$orgA = $db->one('SELECT * FROM organizations WHERE id = ?', [$a['organization_id']]);
+$ctx->set($orgA, [$branchA], true, $branchA);
+// Sesión en memoria como el propietario (no se guarda), para que la auditoría registre al autor.
+$app->request = new App\Core\Request('GET', '/');
+session()->start($app->request);
+$ownerRow = $db->one('SELECT * FROM users WHERE id = ?', [$a['owner_id']]);
+session()->put('auth.user_id', (int) $ownerRow['id']);
+session()->put('auth.pwd', App\Domain\Identity\Auth::pwdFingerprint($ownerRow));
+auth()->refresh();
+$ms = $app->make(App\Domain\Memberships\MembershipService::class);
+$members = $app->make(App\Domain\Members\MemberService::class);
+$billing = $app->make(App\Domain\Billing\BillingService::class);
+$cash = $app->make(App\Domain\Cash\CashService::class);
+$planIds = [];
+foreach ([['Mensual', 599, 'monthly', null], ['Trimestral', 1599, 'quarterly', null], ['Paquete 10 visitas', 450, 'visits', 10], ['Anual', 5499, 'annual', null]] as [$n, $p, $t, $v]) {
+    $planIds[$n] = $ms->savePlan(null, ['name' => $n, 'price' => $p, 'duration_type' => $t, 'duration_days' => $t === 'visits' ? 60 : null, 'access_limit' => $v,
+        'session_limit' => null, 'status' => 'active', 'branch_ids' => [], 'freeze_policy' => ['allowed' => $t !== 'visits', 'max_days' => 30, 'max_times' => 1],
+        'renewal_policy' => ['early_days' => 15], 'schedule_rules' => []]);
+}
+$cash->open((int) $db->value('SELECT id FROM cash_registers WHERE organization_id = ?', [$a['organization_id']]), 500);
+$names = [['Ana', 'Torres'], ['Luis', 'Hernández'], ['María', 'García'], ['Jorge', 'Ramírez'], ['Sofía', 'Cruz'], ['Diego', 'Morales'], ['Valeria', 'Ortiz'], ['Carlos', 'Jiménez']];
+$cashId = $app->make(App\Domain\Billing\BillingService::class)->methods()[0]['id'];
+foreach ($names as $i => [$f, $l]) {
+    $mid = $members->create(['branch_id' => $branchA, 'first_name' => $f, 'last_name' => $l . ' (demo)', 'phone' => '99300000' . sprintf('%02d', $i), 'email' => strtolower($f) . "$i@demo.test"]);
+    $plan = array_values($planIds)[$i % 4];
+    $start = (new DateTimeImmutable(today_local()))->modify('-' . (5 + $i * 3) . ' days')->format('Y-m-d');
+    $res = $ms->sell($mid, $plan, $start);
+    $total = (float) $db->value('SELECT total FROM receivables WHERE id = ?', [$res['receivable_id']]);
+    if ($i % 3 !== 2) {
+        $billing->pay($mid, $i % 4 === 1 ? round($total / 2, 2) : $total, (int) $cashId, null, [$res['receivable_id']], bin2hex(random_bytes(16)));
+    }
+}
+fwrite(STDOUT, "Fase 2 demo: 4 planes, 8 socios, pagos y caja abierta en DEMO Gimnasio Norte.\n");

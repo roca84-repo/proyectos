@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(($title ?? '') ? $title . ' · ' : '') ?><?= e(app()->config('name')) ?></title>
+<link rel="icon" href="<?= e(url("favicon.svg")) ?>" type="image/svg+xml">
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
 <script defer src="<?= asset('app.js') ?>"></script>
 </head>

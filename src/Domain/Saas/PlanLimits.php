@@ -54,7 +54,7 @@ final class PlanLimits
         return [
             'max_branches' => (int) $this->db->value('SELECT COUNT(*) FROM branches WHERE organization_id = ? AND deleted_at IS NULL', [$organizationId]),
             'max_users' => (int) $this->db->value("SELECT COUNT(*) FROM users WHERE organization_id = ? AND status = 'active'", [$organizationId]),
-            'max_members' => 0, // socios: Fase 2
+            'max_members' => (int) $this->db->value("SELECT COUNT(*) FROM members WHERE organization_id = ? AND status = 'active'", [$organizationId]),
         ];
     }
 

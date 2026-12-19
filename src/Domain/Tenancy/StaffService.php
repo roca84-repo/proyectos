@@ -36,6 +36,7 @@ final class StaffService
         $this->assertManager($data['manager_user_id'] ?? null);
         return $this->limits->guard(tenant()->id(), 'max_branches', function () use ($data) {
             $id = $this->t->insert('branches', $this->branchRow($data) + ['created_at' => Database::now()]);
+            (new OrganizationDefaults($this->db))->ensureRegister(tenant()->id(), $id);
             // El usuario que la crea y los usuarios con acceso total la ven de inmediato.
             app()->audit()->log('branch.created', 'branch', $id, null, $data);
             return $id;
