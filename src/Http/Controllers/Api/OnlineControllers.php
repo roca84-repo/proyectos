@@ -45,6 +45,9 @@ final class PayController extends Controller
         $r->headers['Cache-Control'] = 'no-store';
         $r->headers['Referrer-Policy'] = 'no-referrer';
         $r->headers['X-Robots-Tag'] = 'noindex';
+        // El formulario redirige al checkout de Mercado Pago: form-action debe permitirlo o el navegador no hace nada.
+        $r->headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; frame-ancestors 'none'; "
+            . "form-action 'self' https://*.mercadopago.com.mx https://*.mercadopago.com https://*.mercadolibre.com https://*.mercadolibre.com.mx; base-uri 'self'";
         return $r;
     }
 
