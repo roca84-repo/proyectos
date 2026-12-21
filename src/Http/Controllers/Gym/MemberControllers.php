@@ -40,6 +40,11 @@ final class MemberController extends GymController
         } catch (DuplicateMember $e) {
             return $this->duplicateBack($r, $e);
         }
+        if ($r->input('whatsapp_opt_in') === '1') {
+            $msg = $this->service(\App\Domain\Messaging\MessageService::class);
+            $msg->setConsent(tenant()->id(), $id, true, 'alta');
+            $msg->onWelcome(tenant()->id(), $id);
+        }
         flash('success', 'Socio registrado. Ahora puedes venderle una membresía.');
         return redirect("/app/members/$id");
     }
@@ -256,7 +261,7 @@ final class MembershipPlanController extends GymController
             'included_classes' => 'nullable|max:500', 'status' => 'required|in:active,inactive', 'branch_ids' => 'nullable|array',
             'from' => 'nullable|time', 'to' => 'nullable|time', 'days' => 'nullable|array',
             'freeze_allowed' => 'nullable|in:1', 'freeze_max_days' => 'nullable|int|min:1|max:365', 'freeze_max_times' => 'nullable|int|min:1|max:12',
-            'early_days' => 'nullable|int|min:0|max:365',
+            'early_days' => 'nullable|int|min:0|max:365', 'online_sale' => 'nullable|in:1',
         ]);
         if ($d['duration_type'] === 'custom' && !$d['duration_days']) {
             throw new \App\Core\ValidationException(['duration_days' => 'Indica la duración en días.'], $r->all());

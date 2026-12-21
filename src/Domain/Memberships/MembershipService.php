@@ -57,7 +57,7 @@ final class MembershipService
                 'schedule_rules' => json_encode($d['schedule_rules'] ?? new \stdClass()), 'all_branches' => empty($d['branch_ids']) ? 1 : 0,
                 'included_classes' => $d['included_classes'] ?? null,
                 'freeze_policy' => json_encode($d['freeze_policy']), 'renewal_policy' => json_encode($d['renewal_policy']),
-                'status' => $d['status'], 'updated_at' => Database::now(),
+                'status' => $d['status'], 'online_sale' => !empty($d['online_sale']) ? 1 : 0, 'updated_at' => Database::now(),
             ];
             if ($id) {
                 $old = $this->t->findOrFail('membership_plans', $id);

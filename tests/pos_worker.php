@@ -15,12 +15,7 @@ $app = gym_bootstrap($base, ['testing' => true, 'key' => 'clave-de-pruebas-de-32
 $db = $app->make(Database::class);
 $app->make(TenantContext::class)->set($db->one('SELECT * FROM organizations WHERE id = ?', [(int) $orgId]), [(int) $branchId], true, (int) $branchId);
 // Usuario autenticado sin sesión HTTP (solo para este proceso de prueba).
-$auth = $app->make(Auth::class);
-$ref = new ReflectionObject($auth);
-foreach (['loaded' => true, 'user' => $db->one('SELECT * FROM users WHERE id = ?', [(int) $userId])] as $prop => $value) {
-    $p = $ref->getProperty($prop);
-    $p->setValue($auth, $value);
-}
+$app->make(Auth::class)->actingAs($db->one('SELECT * FROM users WHERE id = ?', [(int) $userId]));
 $method = (int) $db->value("SELECT id FROM payment_methods WHERE organization_id = ? AND kind = 'cash' ORDER BY id LIMIT 1", [(int) $orgId]);
 while (microtime(true) < (float) $startAt) {
     usleep(1000);

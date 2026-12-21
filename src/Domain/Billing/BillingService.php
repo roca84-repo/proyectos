@@ -118,6 +118,8 @@ final class BillingService
                 $applied = $this->applyFromPayment($id, $memberId, $receivableIds);
                 app()->audit()->log('payment.created', 'payment', $id, null, ['member' => $memberId, 'amount' => $amount, 'method' => $method['name'],
                     'reference' => $reference, 'applied' => $applied, 'advance' => self::round($amount - $applied)]);
+                // Regla obligatoria: al pagar se cancelan sus recordatorios de pago pendientes (y se confirma por WhatsApp).
+                app()->make(\App\Domain\Messaging\MessageService::class)->onPayment(tenant()->id(), $memberId, $id);
                 return ['payment_id' => $id, 'duplicate' => false];
             });
         } catch (\PDOException $e) {
@@ -127,6 +129,34 @@ final class BillingService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Pago en línea confirmado por la pasarela: no pasa por la caja física (canal «online»).
+     * Idempotente por la clave de la pasarela: un aviso repetido regresa el mismo pago.
+     * @return array{payment_id:int, duplicate:bool}
+     */
+    public function payOnline(int $memberId, int $branchId, float $amount, int $methodId, string $reference, array $receivableIds, string $idempotencyKey, ?string $notes = null): array
+    {
+        $amount = self::round($amount);
+        $existing = $this->t->value('SELECT id FROM payments WHERE organization_id = :org AND idempotency_key = :k', ['k' => $idempotencyKey]);
+        if ($existing) {
+            return ['payment_id' => (int) $existing, 'duplicate' => true];
+        }
+        return $this->db->transaction(function () use ($memberId, $branchId, $amount, $methodId, $reference, $receivableIds, $idempotencyKey, $notes) {
+            $this->t->one('SELECT id FROM members WHERE id = :id AND organization_id = :org FOR UPDATE', ['id' => $memberId]) ?? throw new HttpException(404);
+            $method = $this->t->one('SELECT * FROM payment_methods WHERE id = :id AND organization_id = :org', ['id' => $methodId]) ?? throw new HttpException(422);
+            $id = $this->t->insert('payments', [
+                'branch_id' => $branchId, 'member_id' => $memberId, 'folio' => $this->seq->folio(tenant()->id(), 'payment', 'P'),
+                'paid_at' => Database::now(), 'amount' => $amount, 'applied_amount' => 0, 'payment_method_id' => $method['id'],
+                'method_kind' => $method['kind'], 'reference' => $reference, 'cash_session_id' => null, 'channel' => 'online', 'received_by' => auth()->id(),
+                'status' => 'confirmed', 'idempotency_key' => $idempotencyKey, 'notes' => $notes, 'created_at' => Database::now(),
+            ]);
+            $applied = $this->applyFromPayment($id, $memberId, $receivableIds);
+            app()->audit()->log('payment.created_online', 'payment', $id, null, ['member' => $memberId, 'amount' => $amount, 'method' => $method['name'],
+                'reference' => $reference, 'applied' => $applied], origin: 'webhook');
+            return ['payment_id' => $id, 'duplicate' => false];
+        });
     }
 
     /** Aplica el remanente de un pago a cuentas abiertas del socio (primero las seleccionadas, luego las más antiguas). */
@@ -193,7 +223,8 @@ final class BillingService
             if ($p['status'] === 'reversed') {
                 throw new \DomainException('Este pago ya fue reversado.');
             }
-            $session = $this->cash->requireOpenSession();
+            // Un pago en línea se devuelve en Mercado Pago: aquí solo se revierte la aplicación, sin tocar la caja física.
+            $session = ($p['channel'] ?? 'desk') === 'online' ? null : $this->cash->requireOpenSession();
             foreach ($this->t->all('SELECT * FROM payment_applications WHERE organization_id = :org AND payment_id = :p', ['p' => $paymentId]) as $a) {
                 $r = $this->t->one('SELECT * FROM receivables WHERE id = :id AND organization_id = :org FOR UPDATE', ['id' => $a['receivable_id']]);
                 $paid = self::round((float) $r['paid'] - (float) $a['amount']);
@@ -203,8 +234,10 @@ final class BillingService
             }
             $this->t->update('payments', ['status' => 'reversed'], ['id' => $paymentId]);
             $this->t->insert('payment_reversals', ['payment_id' => $paymentId, 'reason' => $reason, 'requested_by' => auth()->id(),
-                'authorized_by' => auth()->id(), 'cash_session_id' => $session['id'], 'created_at' => Database::now()]);
-            $this->cash->record((int) $session['id'], 'reversal', $p['method_kind'], -(float) $p['amount'], "Reverso del pago {$p['folio']}", paymentId: $paymentId);
+                'authorized_by' => auth()->id(), 'cash_session_id' => $session['id'] ?? null, 'created_at' => Database::now()]);
+            if ($session) {
+                $this->cash->record((int) $session['id'], 'reversal', $p['method_kind'], -(float) $p['amount'], "Reverso del pago {$p['folio']}", paymentId: $paymentId);
+            }
             app()->audit()->log('payment.reversed', 'payment', $paymentId, ['status' => 'confirmed'], ['status' => 'reversed', 'reason' => $reason, 'amount' => $p['amount']]);
         });
     }
@@ -214,7 +247,7 @@ final class BillingService
         $p = $this->t->one('SELECT p.*, pm.name AS method_name, u.name AS received_by_name, b.name AS branch_name,
                 CONCAT(m.first_name, \' \', m.last_name) AS member_name, m.member_number, cs.folio AS session_folio
             FROM payments p JOIN payment_methods pm ON pm.id = p.payment_method_id JOIN users u ON u.id = p.received_by
-            JOIN branches b ON b.id = p.branch_id JOIN members m ON m.id = p.member_id JOIN cash_sessions cs ON cs.id = p.cash_session_id
+            JOIN branches b ON b.id = p.branch_id JOIN members m ON m.id = p.member_id LEFT JOIN cash_sessions cs ON cs.id = p.cash_session_id
             WHERE p.id = :id AND p.organization_id = :org', ['id' => $id]) ?? throw new HttpException(404);
         $p['applications'] = $this->t->all('SELECT a.amount, r.folio, r.description, r.balance FROM payment_applications a JOIN receivables r ON r.id = a.receivable_id
             WHERE a.organization_id = :org AND a.payment_id = :p ORDER BY a.id', ['p' => $id]);

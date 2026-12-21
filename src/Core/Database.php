@@ -121,7 +121,12 @@ final class Database
                     $this->pdo->rollBack();
                 }
             } else {
-                $this->pdo->exec('ROLLBACK TO SAVEPOINT sp' . $this->depth);
+                // Si el motor ya deshizo toda la transacción (bloqueo mutuo, espera agotada), el punto de guardado ya no existe:
+                // se conserva el error original, que es el útil.
+                try {
+                    $this->pdo->exec('ROLLBACK TO SAVEPOINT sp' . $this->depth);
+                } catch (\PDOException) {
+                }
             }
             throw $e;
         }

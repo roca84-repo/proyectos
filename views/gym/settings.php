@@ -6,6 +6,7 @@ $edit = can('settings.update');
 <div class="page-header"><h1 class="page-title">Configuración de la empresa</h1>
   <div class="flex gap-2"><a class="btn btn-secondary" href="<?= e(url('/app/settings/payment-methods')) ?>">Métodos de pago</a>
   <?php if (can('settings.update')): ?><a class="btn btn-secondary" href="<?= e(url('/app/settings/kiosks')) ?>"><?= icon('qr', 'h-4 w-4') ?> Pantallas de registro</a>
+  <a class="btn btn-secondary" href="<?= e(url('/app/settings/integrations')) ?>"><?= icon('chat', 'h-4 w-4') ?> WhatsApp y Mercado Pago</a>
   <a class="btn btn-secondary" href="<?= e(url('/app/settings/api')) ?>"><?= icon('key', 'h-4 w-4') ?> API y dispositivos</a><?php endif ?></div></div>
 <div class="grid gap-6 lg:grid-cols-3">
   <form method="post" action="<?= e(url('/app/settings')) ?>" class="card space-y-4 lg:col-span-2" data-loading>

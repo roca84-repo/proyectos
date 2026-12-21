@@ -38,7 +38,8 @@ final class Router
             $stack = array_merge($stack, $m);
         }
         $full = '/' . trim($prefix . $path, '/');
-        $regex = '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $full) . '$#';
+        // {id}, {member}…: dígitos. {token} y {key}: llaves hexadecimales (ligas de pago y webhooks), se pasan como texto.
+        $regex = '#^' . preg_replace_callback('#\{(\w+)\}#', fn ($x) => in_array($x[1], ['token', 'key'], true) ? "(?P<{$x[1]}>[a-f0-9]{16,64})" : "(?P<{$x[1]}>\\d+)", $full) . '$#';
         $this->routes[] = [$method, $regex, $handler, array_merge($stack, $mw)];
     }
 
@@ -52,7 +53,10 @@ final class Router
                     $allowed = true;
                     continue;
                 }
-                $params = array_map('intval', array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY));
+                $params = [];
+                foreach (array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY) as $k => $v) {
+                    $params[$k] = in_array($k, ['token', 'key'], true) ? $v : (int) $v;
+                }
                 return [$handler, $params, $mw];
             }
         }

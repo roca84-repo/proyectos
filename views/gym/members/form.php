@@ -27,6 +27,10 @@ App\Core\View::extend('layouts/app', ['title' => $editing ? 'Editar socio' : 'Nu
     <?= ui_field('emergency_name', 'Contacto de emergencia', $member['emergency_name'] ?? '') ?>
     <?= ui_field('emergency_phone', 'Teléfono de emergencia', $member['emergency_phone'] ?? '', ['type' => 'tel', 'inputmode' => 'numeric']) ?>
     <?= ui_field('notes', 'Observaciones', $member['notes'] ?? '', ['type' => 'textarea', 'rows' => 3, 'wrap' => 'sm:col-span-2 lg:col-span-3']) ?>
+    <?php if (!$editing): ?>
+    <label class="flex items-start gap-2 text-sm sm:col-span-2 lg:col-span-3"><input type="checkbox" name="whatsapp_opt_in" value="1" class="checkbox mt-0.5" <?= old('whatsapp_opt_in') ? 'checked' : '' ?>>
+      <span>El socio acepta recibir avisos por WhatsApp (vencimientos, pagos, clases)<span class="help block">Pregúntale antes de marcarlo. Puede cambiarlo después desde su expediente o su app.</span></span></label>
+    <?php endif ?>
   </section>
   <?php if ($duplicates): ?>
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="allow_duplicate" value="1" class="checkbox"> Confirmo que es una persona distinta</label>

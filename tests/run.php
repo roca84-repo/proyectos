@@ -23,6 +23,7 @@ require __DIR__ . '/Tests.php';
 require __DIR__ . '/Phase2Tests.php';
 require __DIR__ . '/Phase3Tests.php';
 require __DIR__ . '/Phase4Tests.php';
+require __DIR__ . '/FakeHttp.php';
 require __DIR__ . '/Phase5Tests.php';
 
 $env = fn (string $k, string $d) => getenv($k) ?: (App\Core\Env::get(str_replace('TEST_', '', $k)) && $k !== 'TEST_DB_DATABASE' ? App\Core\Env::get(str_replace('TEST_', '', $k)) : $d);
@@ -41,6 +42,7 @@ $app = gym_bootstrap($base, [
     ],
 ]);
 $app->bind(Mailer::class, fn ($a) => new Mailer(['driver' => 'log']));
+$app->bind(App\Support\HttpClient::class, fn () => Tests\FakeHttp::get());
 $db = $app->make(Database::class);
 
 $t0 = microtime(true);
@@ -52,7 +54,7 @@ $filter = $argv[1] ?? '';
 $classes = ['Tests\UnitTest', 'Tests\AuthTest', 'Tests\TenancyTest', 'Tests\PermissionTest', 'Tests\PlanLimitTest', 'Tests\SaasTest', 'Tests\AuditTest', 'Tests\PagesTest',
     'Tests\MembersTest', 'Tests\MembershipTest', 'Tests\PaymentsTest', 'Tests\CashTest', 'Tests\Phase2PagesTest',
     'Tests\AccessTest', 'Tests\ApiTest', 'Tests\Phase3PagesTest', 'Tests\KioskTest',
-    'Tests\ClassesTest', 'Tests\PortalTest', 'Tests\PosTest'];
+    'Tests\ClassesTest', 'Tests\PortalTest', 'Tests\PosTest', 'Tests\OnlineTest'];
 $passed = 0;
 foreach ($classes as $class) {
     foreach (get_class_methods($class) as $method) {

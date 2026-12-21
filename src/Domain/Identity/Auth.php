@@ -55,6 +55,16 @@ final class Auth
         return $this->user;
     }
 
+    /**
+     * Procesos sin sesión (webhooks de pago, tareas programadas): actúan a nombre de un usuario de la empresa
+     * para que la bitácora y los registros (quién cobró) tengan responsable. Nunca se usa desde una petición web.
+     */
+    public function actingAs(?array $user): void
+    {
+        $this->loaded = true;
+        $this->user = $user;
+    }
+
     public function check(): bool
     {
         return $this->user() !== null;

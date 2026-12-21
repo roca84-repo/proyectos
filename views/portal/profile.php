@@ -12,6 +12,17 @@
   <?= ui_field('address', 'Dirección', $m['address'], ['maxlength' => 255]) ?>
   <?= ui_field('emergency_name', 'Contacto de emergencia', $m['emergency_name'], ['maxlength' => 120]) ?>
   <?= ui_field('emergency_phone', 'Teléfono de emergencia', $m['emergency_phone'], ['type' => 'tel', 'maxlength' => 30]) ?>
+  <?php $prefs = App\Domain\Messaging\MessageService::prefs($m); ?>
+  <fieldset class="space-y-2 border-t border-slate-100 pt-4" x-data="{ on: <?= (int) $m['whatsapp_opt_in'] ? 'true' : 'false' ?> }">
+    <input type="hidden" name="comm" value="1">
+    <legend class="font-semibold">Avisos por WhatsApp</legend>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="opt_in" value="1" class="checkbox" x-model="on"> Quiero recibir avisos de <?= e($l['org']['name']) ?> por WhatsApp</label>
+    <div class="space-y-1.5 pl-6 text-sm" x-show="on">
+      <?php foreach (App\Domain\Messaging\MessageService::CATEGORIES as $ck => $cl): ?>
+        <label class="flex items-center gap-2"><input type="checkbox" name="prefs[<?= $ck ?>]" value="1" class="checkbox" <?= !empty($prefs[$ck]) ? 'checked' : '' ?>> <?= e($cl) ?></label>
+      <?php endforeach ?>
+    </div>
+  </fieldset>
   <button class="btn btn-primary w-full">Guardar</button>
 </form>
 <section class="card flex items-center justify-between gap-3 text-sm" x-show="canOffer" x-cloak>

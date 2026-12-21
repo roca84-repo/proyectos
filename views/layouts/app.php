@@ -33,6 +33,7 @@ $nav = $isSaas ? [
     ['/app/pos/sales', 'Ventas', 'receipt', can('pos.view')],
     ['/app/cash', 'Caja', 'cash', can('cash.view')],
     ['/app/expenses', 'Egresos', 'receipt', can('expenses.view')],
+    ['/app/messages', 'Mensajes', 'chat', can('communications.view')],
     ['/app/reports', 'Reportes', 'chart', can('reports.view')],
     ['—', 'Administración', '', true],
     ['/app/membership-plans', 'Planes de membresía', 'layers', can('memberships.view')],

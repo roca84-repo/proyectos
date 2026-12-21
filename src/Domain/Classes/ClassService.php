@@ -534,6 +534,9 @@ final class ClassService
             app()->audit()->log($full ? 'class_booking.waitlisted' : 'class_booking.booked', 'class_booking', $id, null,
                 ['session_id' => $sessionId, 'member_id' => $memberId, 'source' => $source], origin: $source === 'portal' ? 'portal' : 'web');
             $out = ['status' => $status, 'booking_id' => $id, 'warning' => $el['warning'] ?? null];
+            if (!$full) {
+                app()->make(\App\Domain\Messaging\MessageService::class)->onBooking(tenant()->id(), $id);
+            }
             if ($full) {
                 $out['position'] = (int) $this->t->value("SELECT COUNT(*) FROM class_bookings WHERE organization_id = :org AND session_id = :s AND status = 'waitlist' AND waitlist_at <= :at", ['s' => $sessionId, 'at' => $now]);
             }
@@ -596,6 +599,8 @@ final class ClassService
                 continue;
             }
             $this->t->update('class_bookings', ['status' => 'booked', 'booked_at' => Database::now(), 'member_membership_id' => $el['membership']['id'], 'updated_at' => Database::now()], ['id' => $w['id']]);
+            // Pasó de la lista de espera a reservado: se le avisa.
+            app()->make(\App\Domain\Messaging\MessageService::class)->onBooking(tenant()->id(), (int) $w['id']);
             $this->t->query('UPDATE class_sessions SET booked_count = booked_count + 1, updated_at = :now WHERE id = :id AND organization_id = :org', ['now' => Database::now(), 'id' => $sessionId]);
             app()->audit()->log('class_booking.promoted', 'class_booking', $w['id'], null, ['session_id' => $sessionId]);
             return true;

@@ -121,6 +121,7 @@ function icon(string $name, string $class = 'h-5 w-5'): string
         'chevron' => 'M15 18l-6-6 6-6',
         'cash' => 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 12h.01M18 12h.01',
         'cart' => 'M3 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6M9 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+        'chat' => 'M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z',
         'box' => 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
         'boxes' => 'M3 13h8v8H3zM13 13h8v8h-8zM8 3h8v8H8z',
         'barcode' => 'M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14',

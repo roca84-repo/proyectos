@@ -4,8 +4,8 @@
   <div class="table-wrap card p-0 lg:col-span-2"><table class="table">
     <thead><tr><th>Método</th><th>Tipo</th><th>Referencia</th><th>Estado</th><th></th></tr></thead>
     <tbody>
-    <?php foreach ($methods as $m): ?>
-      <tr><td class="font-medium"><?= e($m['name']) ?></td><td><?= e(App\Domain\Cash\CashService::KINDS[$m['kind']]) ?></td><td><?= $m['requires_reference'] ? 'Obligatoria' : '—' ?></td>
+    <?php foreach ($methods as $m): if ($m['kind'] === 'online') continue; /* Mercado Pago: lo maneja la liga de pago, no recepción */ ?>
+      <tr><td class="font-medium"><?= e($m['name']) ?></td><td><?= e(App\Domain\Cash\CashService::KINDS[$m['kind']] ?? $m['kind']) ?></td><td><?= $m['requires_reference'] ? 'Obligatoria' : '—' ?></td>
         <td><?= ui_badge($m['is_active'] ? 'Activo' : 'Inactivo', $m['is_active'] ? 'green' : 'gray') ?></td>
         <td class="text-right"><?php if (can('settings.update')): ?><?= ui_post_button('/app/settings/payment-methods', $m['is_active'] ? 'Desactivar' : 'Activar', '', 'btn btn-secondary btn-sm', ['toggle_id' => $m['id']]) ?><?php endif ?></td></tr>
     <?php endforeach ?>

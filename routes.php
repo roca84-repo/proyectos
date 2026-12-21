@@ -26,6 +26,7 @@ return function (Router $r): void {
     $r->get('/portal/pagos/{id}/recibo', [Portal\PortalController::class, 'receipt']);
     $r->get('/portal/asistencias', [Portal\PortalController::class, 'attendance']);
     $r->get('/portal/perfil', [Portal\PortalController::class, 'profile']);
+    $r->post('/portal/renovar', [Portal\PortalController::class, 'renew']);
     $r->post('/portal/perfil', [Portal\PortalController::class, 'saveProfile']);
     $r->get('/portal/manifest', [Portal\PortalController::class, 'manifest']);
     $r->get('/portal/icon', [Portal\PortalController::class, 'icon']);
@@ -38,6 +39,13 @@ return function (Router $r): void {
     $r->post('/registro/checkin', [Api\KioskController::class, 'checkin']);
     $r->get('/entrada', [Api\KioskController::class, 'entry']);
     $r->post('/entrada', [Api\KioskController::class, 'entryConfirm']);
+    // Liga de pago del socio (Mercado Pago) y avisos de Mercado Pago y Meta: públicos, sin sesión.
+    $r->get('/pagar/{token}', [Api\PayController::class, 'show']);
+    $r->post('/pagar/{token}', [Api\PayController::class, 'choose']);
+    $r->get('/pagar/{token}/resultado', [Api\PayController::class, 'result']);
+    $r->post('/webhooks/mercadopago/{key}', [Api\WebhookController::class, 'mercadopago']);
+    $r->get('/webhooks/whatsapp/{key}', [Api\WebhookController::class, 'whatsappVerify']);
+    $r->post('/webhooks/whatsapp/{key}', [Api\WebhookController::class, 'whatsapp']);
     $r->get('/api/docs', [Api\ApiDocsController::class, 'ui']);
     $r->get('/api/v1/openapi', [Api\ApiDocsController::class, 'spec']);
     $r->group('/api/v1', [], function (Router $r) {
@@ -236,6 +244,16 @@ return function (Router $r): void {
             $r->post('/settings/kiosks/{id}/background', [Gym\KioskAdminController::class, 'background'], ['can:settings.update']);
             $r->post('/settings/kiosks/{id}/revoke', [Gym\KioskAdminController::class, 'revoke'], ['can:settings.update']);
             $r->get('/reception/kiosk', [Gym\KioskAdminController::class, 'open'], ['can:access.view']);
+            $r->get('/settings/integrations', [Gym\IntegrationController::class, 'index'], ['can:settings.update']);
+            $r->post('/settings/integrations/mercadopago', [Gym\IntegrationController::class, 'saveMercadoPago'], ['can:settings.update']);
+            $r->post('/settings/integrations/whatsapp', [Gym\IntegrationController::class, 'saveWhatsApp'], ['can:settings.update']);
+            $r->post('/settings/integrations/test', [Gym\IntegrationController::class, 'retest'], ['can:settings.update']);
+            $r->post('/settings/integrations/templates', [Gym\IntegrationController::class, 'templates'], ['can:settings.update']);
+            $r->get('/messages', [Gym\MessageController::class, 'index'], ['can:communications.view']);
+            $r->post('/messages/{id}/retry', [Gym\MessageController::class, 'retry'], ['can:communications.update']);
+            $r->post('/messages/{id}/cancel', [Gym\MessageController::class, 'cancel'], ['can:communications.update']);
+            $r->post('/members/{id}/pay-link', [Gym\MessageController::class, 'payLink'], ['can:payments.create']);
+            $r->post('/members/{id}/consent', [Gym\MessageController::class, 'consent'], ['can:members.update']);
             $r->get('/settings/api', [Gym\ApiTokenController::class, 'index'], ['can:settings.update']);
             $r->post('/settings/api', [Gym\ApiTokenController::class, 'store'], ['can:settings.update']);
             $r->post('/settings/api/{id}/revoke', [Gym\ApiTokenController::class, 'revoke'], ['can:settings.update']);

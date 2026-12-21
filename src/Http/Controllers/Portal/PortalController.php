@@ -131,7 +131,19 @@ final class PortalController extends Controller
             ['m' => $mid, 'now' => Database::now()]);
         $visits = (int) $t->value("SELECT COUNT(*) FROM access_events WHERE organization_id = :org AND member_id = :m AND result IN ('granted','authorized') AND created_at >= :since",
             ['m' => $mid, 'since' => gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
-        return $this->page('home', ['mm' => $mm, 'balance' => $balance, 'next' => $next, 'visits30' => $visits], $r);
+        $orgId = (int) $l['organization_id'];
+        $canRenew = app()->make(\App\Domain\Integrations\IntegrationService::class)->enabled($orgId, 'mercadopago')
+            && (bool) $t->value("SELECT 1 FROM membership_plans WHERE organization_id = :org AND status = 'active' AND online_sale = 1 AND price > 0 LIMIT 1");
+        return $this->page('home', ['mm' => $mm, 'balance' => $balance, 'next' => $next, 'visits30' => $visits, 'canRenew' => $canRenew], $r);
+    }
+
+    /** «Renovar en línea»: abre la liga de pago del socio (elige plan y paga en Mercado Pago). */
+    public function renew(Request $r): Response
+    {
+        $l = $this->require($r);
+        $this->verifyCsrf($r, $l);
+        $token = app()->make(\App\Domain\Payments\OnlinePaymentService::class)->linkFor((int) $l['organization_id'], (int) $l['member_id'], 'portal');
+        return redirect('/pagar/' . $token);
     }
 
     private function requireQr(array $l): void
@@ -270,6 +282,10 @@ final class PortalController extends Controller
         $old = array_intersect_key($l['member'], $d);
         app()->make(TenantDb::class)->update('members', $d + ['updated_at' => Database::now()], ['id' => $l['member_id']]);
         app()->audit()->log('member.self_updated', 'member', $l['member_id'], $old, $d, origin: 'portal');
+        if ($r->input('comm') === '1') {
+            app()->make(\App\Domain\Messaging\MessageService::class)->setConsent((int) $l['organization_id'], (int) $l['member_id'],
+                $r->input('opt_in') === '1', 'portal', (array) $r->input('prefs', []));
+        }
         return $this->back('/portal/perfil', 'Tus datos se actualizaron.');
     }
 

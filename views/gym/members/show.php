@@ -68,6 +68,21 @@ $canDiscount = can('discounts.authorize');
     <?php if ($member['notes']): ?><p class="mt-3 rounded-lg bg-slate-50 p-3 text-sm"><?= e($member['notes']) ?></p><?php endif ?>
   </section>
 </div>
+<?php if (can('members.update')): $prefs = App\Domain\Messaging\MessageService::prefs($member); ?>
+<form method="post" action="<?= e(url("/app/members/{$member['id']}/consent")) ?>" class="card mt-6 space-y-3" data-loading x-data="{ on: <?= (int) $member['whatsapp_opt_in'] ? 'true' : 'false' ?> }">
+  <?= csrf_field() ?>
+  <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="card-title">Avisos por WhatsApp</h2>
+    <p class="card-subtitle">Solo se envían si el socio aceptó recibirlos. <?php if ($member['whatsapp_opt_in_at']): ?>Último cambio: <?= e(local_dt($member['whatsapp_opt_in_at'])) ?> (<?= e($member['whatsapp_opt_in_source'] ?? '') ?>).<?php endif ?></p></div>
+    <?php if (can('communications.view')): ?><a class="btn btn-secondary btn-sm" href="<?= e(url('/app/messages?member=' . $member['id'])) ?>">Ver mensajes</a><?php endif ?></div>
+  <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="opt_in" value="1" class="checkbox" x-model="on"> El socio acepta recibir mensajes de WhatsApp de <?= e(tenant()->organization()['name']) ?></label>
+  <div class="flex flex-wrap gap-x-5 gap-y-2 pl-6 text-sm" x-show="on">
+    <?php foreach (App\Domain\Messaging\MessageService::CATEGORIES as $ck => $cl): ?>
+      <label class="flex items-center gap-2"><input type="checkbox" name="prefs[<?= $ck ?>]" value="1" class="checkbox" <?= !empty($prefs[$ck]) ? 'checked' : '' ?>> <?= e($cl) ?></label>
+    <?php endforeach ?>
+  </div>
+  <button class="btn btn-secondary btn-sm">Guardar preferencias</button>
+</form>
+<?php endif ?>
 <?php if (can('members.update')): ?>
 <div class="mt-6 grid gap-6 lg:grid-cols-2">
   <form method="post" action="<?= e(url("/app/members/{$member['id']}/photo")) ?>" enctype="multipart/form-data" class="card space-y-3" data-loading>
@@ -210,6 +225,29 @@ $canDiscount = can('discounts.authorize');
   </form>
   <?php endif ?>
 </div>
+<?php if (can('payments.create')):
+  $payLink = session()->getFlash('pay_link');
+  if (!$payLink && ($tk = db()->value("SELECT token FROM payment_links WHERE organization_id = ? AND member_id = ? AND status = 'active' AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [tenant()->id(), $member['id']]))) {
+      $payLink = App\Domain\Payments\OnlinePaymentService::url($tk);
+  }
+  $waPhone = App\Domain\Messaging\WhatsApp::normalize($member['whatsapp'] ?: $member['phone']); ?>
+<section class="card mt-6">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div><h2 class="card-title">Liga de pago en línea</h2>
+      <p class="card-subtitle">El socio elige su plan y paga con Mercado Pago; la membresía se renueva sola al confirmarse el pago. Vale <?= App\Domain\Payments\OnlinePaymentService::LINK_DAYS ?> días.</p></div>
+    <?= ui_post_button("/app/members/{$member['id']}/pay-link", $payLink ? 'Generar de nuevo' : 'Generar liga de pago', '', 'btn btn-secondary btn-sm') ?>
+  </div>
+  <?php if ($payLink): ?>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <label class="sr-only" for="pay-link">Liga de pago</label>
+      <input id="pay-link" class="input min-w-0 flex-1 font-mono text-xs" readonly value="<?= e($payLink) ?>">
+      <button type="button" class="btn btn-secondary" data-copy="#pay-link">Copiar</button>
+      <?php if ($waPhone): ?><a class="btn btn-primary" target="_blank" rel="noopener" href="<?= e('https://wa.me/' . $waPhone . '?text=' . rawurlencode('Hola ' . $member['first_name'] . ', aquí está tu liga para renovar tu membresía en ' . tenant()->organization()['name'] . ': ' . $payLink)) ?>">Enviar por WhatsApp</a><?php endif ?>
+    </div>
+    <p class="help mt-2">«Enviar por WhatsApp» abre tu WhatsApp con el mensaje listo; los recordatorios automáticos la incluyen solos cuando WhatsApp Business está configurado.</p>
+  <?php endif ?>
+</section>
+<?php endif ?>
 <section class="card mt-6 p-0">
   <h2 class="card-title px-5 py-4">Pagos</h2>
   <div class="table-wrap"><table class="table">

@@ -295,3 +295,234 @@ final class PosTest extends Phase5Case
         $this->assertTrue(str_contains($a->get('/app')->body, 'Ventas de mostrador hoy'), 'Indicadores en el dashboard');
     }
 }
+
+/** Fase 5B: WhatsApp Business y cobro en línea con Mercado Pago (con un doble de HTTP: sin internet). */
+final class OnlineTest extends Phase5Case
+{
+    protected static array $on = [];
+
+    private function http(): FakeHttp
+    {
+        return FakeHttp::get();
+    }
+
+    private function setupOnline(): array
+    {
+        if (self::$on) {
+            return self::$on;
+        }
+        $this->setup5();
+        $a = $this->owner('a');
+        $h = $this->http();
+        $h->on('GET', '#api\.mercadopago\.com/users/me#', [200, ['nickname' => 'GIMNASIO A', 'email' => 'pagos@a.test']]);
+        $h->on('GET', '#graph\.facebook\.com/v[\d.]+/\d+\?fields#', [200, ['display_phone_number' => '+52 993 000 0000', 'verified_name' => 'Gimnasio A']]);
+        $a->post('/app/settings/integrations/mercadopago', ['enabled' => '1', 'access_token' => 'APP_USR-1234567890abcdef', 'webhook_secret' => 'secretoMP123']);
+        $a->post('/app/settings/integrations/whatsapp', ['enabled' => '1', 'phone_number_id' => '1234567890', 'waba_id' => '555', 'access_token' => 'EAAGtoken123', 'app_secret' => 'appsecret123']);
+        $t = [];
+        foreach (['expiry_reminder' => 'recordatorio_vencimiento', 'membership_expired' => 'membresia_vencida', 'payment_confirmation' => 'confirmacion_pago',
+            'booking_confirmation' => 'confirmacion_reserva', 'welcome' => 'bienvenida'] as $k => $n) {
+            $t[$k] = ['meta_name' => $n, 'language' => 'es_MX', 'enabled' => '1'];
+        }
+        $a->post('/app/settings/integrations/templates', ['t' => $t, 'rules' => ['expiry_days' => '3, 0', 'expired_days' => '1', 'class_hours' => '0',
+            'window_from' => '0', 'window_to' => '24', 'birthday' => '']]);
+        $monthly = $this->plan($a, 'Mensual en línea', 600, ['online_sale' => '1']);
+        $quarter = $this->plan($a, 'Trimestral en línea', 1500, ['online_sale' => '1']);
+        $this->plan($a, 'Plan solo en recepción', 400);
+        $m = $this->member($a, 'Laura', 'Pagos', ['whatsapp' => '9931234567', 'whatsapp_opt_in' => '1']);
+        $a->post("/app/members/$m/memberships", ['membership_plan_id' => (string) $monthly, 'starts_on' => today_local('America/Mexico_City')]);
+        $this->pay($a, $m, 600, 'cash', [(int) $this->rec($m)['id']]);
+        $ends = (new \DateTimeImmutable(today_local('America/Mexico_City')))->modify('+3 days')->format('Y-m-d');
+        $this->db->query('UPDATE member_memberships SET ends_on = ? WHERE member_id = ?', [$ends, $m]);
+        return self::$on = ['monthly' => $monthly, 'quarter' => $quarter, 'm' => $m, 'ends' => $ends];
+    }
+
+    private function hook(string $path, array $query, array $body, array $headers): \App\Core\Response
+    {
+        $this->app->resetRequestState();
+        $server = ['REMOTE_ADDR' => '10.60.0.1', 'HTTP_USER_AGENT' => 'webhook', 'HTTP_HOST' => 'localhost', 'GC_RAW_BODY' => json_encode($body)];
+        foreach ($headers as $k => $v) {
+            $server['HTTP_' . strtoupper(str_replace('-', '_', $k))] = $v;
+        }
+        return $this->app->handle(new \App\Core\Request('POST', $path, $query, $body, $server));
+    }
+
+    private function mpSignature(string $dataId, string $requestId = 'req-1', string $secret = 'secretoMP123'): string
+    {
+        $ts = (string) time();
+        return "ts=$ts,v1=" . hash_hmac('sha256', "id:$dataId;request-id:$requestId;ts:$ts;", $secret);
+    }
+
+    public function testCredentialsAreEncryptedAndVerified(): void
+    {
+        $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $row = $this->db->one("SELECT * FROM organization_integrations WHERE organization_id = ? AND provider = 'mercadopago'", [$org]);
+        $this->assertTrue($row && !str_contains((string) $row['secrets'], 'APP_USR') && !str_contains((string) $row['settings'], 'APP_USR'), 'El token se guarda cifrado');
+        $this->assertTrue((bool) $row['verified_at'], 'Conexión verificada con Mercado Pago');
+        $this->assertTrue((bool) $this->db->value("SELECT verified_at FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]), 'Y con Meta');
+        $page = $this->owner('a')->get('/app/settings/integrations')->body;
+        $this->assertTrue(!str_contains($page, 'APP_USR-1234567890abcdef') && str_contains($page, 'cdef'), 'La pantalla solo muestra los últimos caracteres');
+        $this->assertTrue(!str_contains((string) $this->db->value("SELECT new_values FROM audit_logs WHERE action = 'integration.updated' ORDER BY id DESC LIMIT 1"), 'EAAGtoken'), 'La bitácora no guarda secretos');
+        $this->assertStatus(403, $this->as('recep@a.test')->get('/app/settings/integrations'), 'Recepción no ve credenciales');
+    }
+
+    public function testReminderWithPayLinkCancelledWhenPaid(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $msg = $this->app->make(\App\Domain\Messaging\MessageService::class);
+        $pay = $this->app->make(\App\Domain\Payments\OnlinePaymentService::class);
+        $n = $msg->plan($org, fn ($o, $m) => $pay->linkFor($o, $m, 'recordatorio'));
+        $this->assertTrue($n >= 1, 'Agenda el recordatorio de vencimiento');
+        $row = $this->db->one("SELECT * FROM messages WHERE member_id = ? AND template_key = 'expiry_reminder'", [$s['m']]);
+        $params = json_decode((string) $row['params'], true);
+        $this->assertSame('529931234567', $row['to_phone'], 'Número en formato internacional');
+        $this->assertTrue(str_contains((string) $row['preview'], local_date($s['ends'])), 'El texto lleva la fecha de vencimiento');
+        $this->assertTrue((bool) $this->db->value("SELECT id FROM payment_links WHERE token = ? AND member_id = ? AND status = 'active'", [$params['button'], $s['m']]), 'El botón lleva la liga de pago del socio');
+        $this->assertSame(0, $msg->plan($org, fn ($o, $m) => $pay->linkFor($o, $m, 'recordatorio')), 'Correr de nuevo no duplica');
+        // Paga en recepción antes de que salga el aviso: se cancela y se confirma el pago.
+        $a = $this->owner('a');
+        $mm = (int) $this->db->value('SELECT id FROM member_memberships WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$s['m']]);
+        $a->post("/app/memberships/$mm/renew", []);
+        $this->pay($a, $s['m'], 600, 'cash', [(int) $this->rec($s['m'])['id']]);
+        $this->assertSame('cancelled', $this->db->value('SELECT status FROM messages WHERE id = ?', [$row['id']]), 'El recordatorio se cancela al pagar');
+        $this->assertSame('El socio pagó', $this->db->value('SELECT cancel_reason FROM messages WHERE id = ?', [$row['id']]), 'Con su motivo');
+        $this->assertTrue((bool) $this->db->value("SELECT id FROM messages WHERE member_id = ? AND template_key = 'payment_confirmation' AND status = 'queued'", [$s['m']]), 'Se encola la confirmación de pago');
+        $this->db->query("UPDATE messages SET status = 'cancelled' WHERE member_id = ? AND status = 'queued'", [$s['m']]);
+    }
+
+    public function testDispatchRetriesAndDeliveryStatuses(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $msg = $this->app->make(\App\Domain\Messaging\MessageService::class);
+        $id = $msg->enqueue($org, $s['m'], 'welcome', ['vars' => ['Laura', 'Gimnasio A'], 'dedupe' => 'test-welcome-' . uniqid()]);
+        $this->assertTrue($id > 0, 'Encolado');
+        $h = $this->http();
+        $h->on('POST', '#/1234567890/messages$#', [503, ['error' => ['message' => 'Servicio no disponible']]]);
+        $msg->dispatch();
+        $row = $this->db->one('SELECT * FROM messages WHERE id = ?', [$id]);
+        $this->assertSame(['queued', 1], [$row['status'], (int) $row['attempts']], 'Error temporal: se reintentará');
+        $this->assertTrue($row['next_attempt_at'] !== null && strtotime($row['next_attempt_at'] . ' UTC') > time(), 'Con espera antes del reintento');
+        $this->db->query('UPDATE messages SET next_attempt_at = NULL WHERE id = ?', [$id]);
+        $h->on('POST', '#/1234567890/messages$#', function ($json) {
+            return [200, ['messages' => [['id' => 'wamid.TEST' . $json['to']]]]];
+        });
+        $msg->dispatch();
+        $row = $this->db->one('SELECT * FROM messages WHERE id = ?', [$id]);
+        $this->assertSame(['sent', 'wamid.TEST529931234567'], [$row['status'], $row['provider_message_id']], 'Enviado con el id de Meta');
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame(['bienvenida', 'es_MX'], [$sent['template']['name'], $sent['template']['language']['code']], 'Usa la plantilla aprobada');
+        $body = ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.TEST529931234567', 'status' => 'delivered']]]]]]]];
+        $bad = $this->hook('/webhooks/whatsapp/' . $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]),
+            [], $body, ['X-Hub-Signature-256' => 'sha256=' . str_repeat('0', 64)]);
+        $this->assertStatus(401, $bad, 'Firma de Meta inválida: se rechaza');
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]);
+        $ok = $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $this->assertStatus(200, $ok, 'Aviso de Meta aceptado');
+        $this->assertSame('delivered', $this->db->value('SELECT status FROM messages WHERE id = ?', [$id]), 'Estado: entregado');
+        // Error de datos (plantilla no aprobada): no se reintenta.
+        $id2 = $msg->enqueue($org, $s['m'], 'welcome', ['vars' => ['Laura', 'Gimnasio A'], 'dedupe' => 'test-welcome-' . uniqid()]);
+        $h->on('POST', '#/1234567890/messages$#', [400, ['error' => ['code' => 132001, 'message' => 'Template does not exist']]]);
+        $msg->dispatch();
+        $row = $this->db->one('SELECT * FROM messages WHERE id = ?', [$id2]);
+        $this->assertTrue($row['status'] === 'failed' && str_contains((string) $row['error'], 'plantilla'), 'Plantilla inválida: falla sin reintentos y explica por qué');
+    }
+
+    public function testConsentRequired(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $msg = $this->app->make(\App\Domain\Messaging\MessageService::class);
+        $a = $this->owner('a');
+        $other = $this->member($a, 'Sin', 'Consentimiento', ['whatsapp' => '9930000000']);
+        $this->assertSame(null, $msg->enqueue($org, $other, 'welcome', ['vars' => ['Sin', 'A']]), 'Sin consentimiento no se manda nada');
+        $id = $msg->enqueue($org, $s['m'], 'welcome', ['vars' => ['Laura', 'A'], 'dedupe' => 'c-' . uniqid()]);
+        $a->post("/app/members/{$s['m']}/consent", []);
+        $this->assertSame('cancelled', $this->db->value('SELECT status FROM messages WHERE id = ?', [$id]), 'Al retirar el consentimiento se cancela lo pendiente');
+        $this->assertSame(null, $msg->enqueue($org, $s['m'], 'welcome', ['vars' => ['Laura', 'A']]), 'Y ya no se encola');
+        $a->post("/app/members/{$s['m']}/consent", ['opt_in' => '1', 'prefs' => ['billing' => '1', 'classes' => '1', 'general' => '1']]);
+        $this->assertSame(null, $msg->enqueue($org, $s['m'], 'birthday', ['vars' => ['Laura', 'A']]), 'Respeta la preferencia (sin promociones)');
+        $this->assertTrue((bool) $this->db->value("SELECT COUNT(*) FROM audit_logs WHERE action = 'member.whatsapp_opt_out' AND entity_id = ?", [(string) $s['m']]), 'El consentimiento queda auditado');
+    }
+
+    public function testPayLinkCheckoutAndWebhook(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $a = $this->owner('a');
+        $a->post("/app/members/{$s['m']}/pay-link", []);
+        $token = (string) $this->db->value("SELECT token FROM payment_links WHERE member_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [$s['m']]);
+        $this->assertTrue(str_contains($a->get("/app/members/{$s['m']}?tab=cuentas")->body, '/pagar/' . $token), 'El expediente muestra la liga para copiar o enviar');
+        $page = $this->client('10.61.0.1')->get('/pagar/' . $token)->body;
+        $this->assertTrue(str_contains($page, 'Mensual en línea') && str_contains($page, 'Trimestral en línea') && !str_contains($page, 'Plan solo en recepción'), 'La liga muestra solo los planes en línea');
+        $this->assertStatus(404, $this->client('10.61.0.2')->get('/pagar/' . str_repeat('a', 40)), 'Una liga inventada no existe');
+        $h = $this->http();
+        $h->on('POST', '#/checkout/preferences$#', fn ($json) => [201, ['id' => 'pref-' . $json['external_reference'], 'init_point' => 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=x']]);
+        $res = $this->client('10.61.0.3')->post('/pagar/' . $token, ['plan_id' => (string) $s['quarter'], 'k' => \App\Http\Controllers\Api\PayController::sig($token)]);
+        $this->assertTrue($res->status === 302 && str_contains((string) ($res->headers['Location'] ?? ''), 'mercadopago.com.mx'), 'Lleva al socio a Mercado Pago');
+        $c = $this->db->one('SELECT * FROM online_checkouts WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$s['m']]);
+        $this->assertSame('1500.00', $c['amount'], 'Con el precio del plan elegido');
+        $sentPref = $h->last('#/checkout/preferences$#');
+        $this->assertTrue(str_contains($sentPref['json']['notification_url'], '/webhooks/mercadopago/') && $sentPref['json']['items'][0]['unit_price'] === 1500.0, 'Preferencia con importe y webhook');
+        $this->client('10.61.0.4')->post('/pagar/' . $token, ['plan_id' => (string) $s['quarter'], 'k' => 'falsa']);
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM online_checkouts WHERE member_id = ?', [$s['m']]), 'Sin la firma del formulario no se crea el cobro');
+
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'mercadopago'", [$org]);
+        $approved = fn ($amount) => fn () => [200, ['id' => 777001, 'status' => 'approved', 'status_detail' => 'accredited', 'transaction_amount' => $amount,
+            'currency_id' => 'MXN', 'external_reference' => $c['external_reference']]];
+        $h->on('GET', '#/v1/payments/777001$#', $approved(1500));
+        $bad = $this->hook("/webhooks/mercadopago/$key", ['type' => 'payment', 'data.id' => '777001'], ['type' => 'payment', 'data' => ['id' => '777001']],
+            ['X-Signature' => $this->mpSignature('777001', 'req-1', 'otra-clave'), 'X-Request-Id' => 'req-1']);
+        $this->assertStatus(401, $bad, 'Firma de Mercado Pago inválida: se rechaza');
+        $this->assertSame('pending', $this->db->value('SELECT status FROM online_checkouts WHERE id = ?', [$c['id']]), 'Y no aplica nada');
+        $cash = (float) $this->db->value('SELECT COALESCE(SUM(amount), 0) FROM cash_movements');
+        $before = $this->db->value("SELECT MAX(ends_on) FROM member_memberships WHERE member_id = ? AND status = 'active'", [$s['m']]);
+        foreach ([1, 2] as $i) {  // Mercado Pago reenvía el mismo aviso
+            $r = $this->hook("/webhooks/mercadopago/$key", ['type' => 'payment', 'data.id' => '777001'], ['type' => 'payment', 'data' => ['id' => '777001']],
+                ['X-Signature' => $this->mpSignature('777001'), 'X-Request-Id' => 'req-1']);
+            $this->assertStatus(200, $r, "Aviso $i aceptado");
+        }
+        $c = $this->db->one('SELECT * FROM online_checkouts WHERE id = ?', [$c['id']]);
+        $this->assertSame('approved', $c['status'], 'Cobro aprobado');
+        $p = $this->db->one('SELECT * FROM payments WHERE id = ?', [$c['payment_id']]);
+        $this->assertSame(['online', null, '1500.00', 'confirmed'], [$p['channel'], $p['cash_session_id'], $p['amount'], $p['status']], 'Pago en línea, fuera de la caja');
+        $this->assertSame(1, (int) $this->db->value("SELECT COUNT(*) FROM payments WHERE idempotency_key = 'mp-777001'"), 'Un solo pago aunque llegaron dos avisos');
+        $this->assertSame($cash, (float) $this->db->value('SELECT COALESCE(SUM(amount), 0) FROM cash_movements'), 'La caja física no cambia');
+        $this->assertSame('1500.00', $p['applied_amount'], 'Aplicado completo al cargo de la membresía');
+        $this->assertTrue((bool) $this->db->value("SELECT mm.id FROM member_memberships mm JOIN membership_plans p ON p.id = mm.membership_plan_id WHERE mm.member_id = ? AND p.name = 'Trimestral en línea' AND mm.starts_on > ?",
+            [$s['m'], $before]), 'Plan nuevo que inicia al terminar el actual (no pierde días)');
+        $this->assertSame('paid', $this->db->value('SELECT status FROM payment_links WHERE token = ?', [$token]), 'La liga queda usada');
+        $this->assertStatus(200, $this->client('10.61.0.5')->get('/pagar/' . $token . '/resultado?ref=' . $c['external_reference']), 'Página de resultado');
+        $this->assertTrue(str_contains($this->client('10.61.0.6')->get('/pagar/' . $token . '/resultado?ref=' . $c['external_reference'])->body, 'Pago recibido'), 'Confirma al socio');
+        $this->assertTrue(str_contains($a->get("/app/payments/{$p['id']}")->body, 'Pago en línea'), 'El detalle del pago lo identifica');
+    }
+
+    public function testAmountMismatchGoesToReview(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $svc = $this->app->make(\App\Domain\Payments\OnlinePaymentService::class);
+        $token = $svc->linkFor($org, $s['m'], 'staff');
+        $this->db->query("UPDATE payment_links SET status = 'active' WHERE token = ?", [$token]);
+        $this->http()->on('POST', '#/checkout/preferences$#', [201, ['id' => 'p2', 'init_point' => 'https://www.mercadopago.com.mx/x']]);
+        $svc->checkout($token, $s['monthly']);
+        $c = $this->db->one('SELECT * FROM online_checkouts ORDER BY id DESC LIMIT 1');
+        $n = (int) $this->db->value('SELECT COUNT(*) FROM payments');
+        $note = $svc->apply($org, ['id' => 888001, 'status' => 'approved', 'transaction_amount' => 1.00, 'currency_id' => 'MXN', 'external_reference' => $c['external_reference']]);
+        $this->assertTrue(str_contains($note, 'revisión'), 'Importe distinto: a revisión');
+        $this->assertSame([$n, 'review'], [(int) $this->db->value('SELECT COUNT(*) FROM payments'), $this->db->value('SELECT status FROM online_checkouts WHERE id = ?', [$c['id']])], 'Sin registrar el cobro');
+        $this->assertSame('Referencia ajena', $svc->apply((int) Fixtures::$f['orgB'], ['id' => 888002, 'status' => 'approved', 'transaction_amount' => 600, 'external_reference' => $c['external_reference']]),
+            'Otra empresa no puede aplicar un cobro ajeno');
+    }
+
+    public function testPagesRender(): void
+    {
+        $s = $this->setupOnline();
+        $a = $this->owner('a');
+        foreach (['/app/settings/integrations', '/app/messages', "/app/messages?member={$s['m']}", "/app/members/{$s['m']}", "/app/membership-plans/{$s['monthly']}/edit", '/app/settings/payment-methods'] as $u) {
+            $this->assertStatus(200, $a->get($u), "Abre $u");
+        }
+        $this->assertStatus(403, $this->as('recep@a.test')->get('/app/settings/integrations'), 'Recepción no configura integraciones');
+    }
+}

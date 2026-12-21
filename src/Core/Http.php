@@ -26,14 +26,17 @@ final class Request
         }
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $body = $_POST;
+        $server = $_SERVER;
         if (str_contains((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
-            $json = json_decode((string) file_get_contents('php://input', false, null, 0, 65536), true);
+            $raw = (string) file_get_contents('php://input', false, null, 0, 262144);
+            $json = json_decode($raw, true);
             $body = is_array($json) ? $json : [];
+            $server['GC_RAW_BODY'] = $raw;  // firmas de webhooks (se validan sobre los bytes exactos)
         }
         if ($method === 'POST' && isset($_POST['_method']) && is_string($_POST['_method'])) {
             $method = strtoupper((string) $_POST['_method']);
         }
-        return new self($method, '/' . trim($path, '/'), $_GET, $body, $_SERVER, $_FILES);
+        return new self($method, '/' . trim($path, '/'), $_GET, $body, $server, $_FILES);
     }
 
     public function input(string $key, mixed $default = null): mixed
@@ -55,6 +58,17 @@ final class Request
     public function userAgent(): string
     {
         return substr((string) ($this->server['HTTP_USER_AGENT'] ?? ''), 0, 255);
+    }
+
+    /** Cuerpo crudo de una petición JSON (para validar firmas). */
+    public function raw(): string
+    {
+        return (string) ($this->server['GC_RAW_BODY'] ?? json_encode($this->body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    public function header(string $name): string
+    {
+        return (string) ($this->server['HTTP_' . strtoupper(str_replace('-', '_', $name))] ?? '');
     }
 
     public function cookie(string $name): ?string

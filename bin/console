@@ -31,6 +31,19 @@ $tasks = [
             $app->make(\App\Domain\Classes\ClassService::class)->generate((int) $o['id']);
         }
     }],
+    // WhatsApp: agenda los avisos del día (vencimientos con liga de pago, clases, cumpleaños) y envía la cola.
+    'messages_plan' => [3600, function () use ($app, $db) {
+        $msg = $app->make(\App\Domain\Messaging\MessageService::class);
+        $pay = $app->make(\App\Domain\Payments\OnlinePaymentService::class);
+        foreach ($db()->all("SELECT organization_id FROM organization_integrations WHERE provider = 'whatsapp' AND enabled = 1") as $o) {
+            try {
+                $msg->plan((int) $o['organization_id'], fn (int $org, int $member) => $pay->linkFor($org, $member, 'recordatorio'));
+            } catch (\Throwable $e) {
+                $app->log('Mensajes: no se pudieron agendar los avisos de la empresa ' . $o['organization_id'] . ': ' . $e->getMessage());
+            }
+        }
+    }],
+    'messages_send' => [60, fn () => $app->make(\App\Domain\Messaging\MessageService::class)->dispatch(40)],
     'cleanup' => [86400, function () use ($db) {
         $d = $db();
         $d->query('DELETE FROM sessions WHERE last_activity < ?', [time() - (int) app()->config('session.lifetime') * 60]);
@@ -38,6 +51,7 @@ $tasks = [
         $d->query('DELETE FROM password_reset_tokens WHERE expires_at < ?', [Database::now()]);
         $d->query('DELETE FROM login_attempts WHERE created_at < ?', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
         \App\Domain\Access\AccessService::cleanup($d);
+        $d->query("UPDATE payment_links SET status = 'expired' WHERE status = 'active' AND expires_at < ?", [Database::now()]);
     }],
     'audit' => [86400, function () use ($app) {
         $r = $app->make(AuditLogger::class)->verify();

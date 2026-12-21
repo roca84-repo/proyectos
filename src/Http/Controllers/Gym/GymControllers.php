@@ -433,6 +433,9 @@ final class SettingsController extends GymController
     {
         if ($id = (int) $r->input('toggle_id')) {
             $m = $this->t()->findOrFail('payment_methods', $id);
+            if ($m['kind'] === 'online') {
+                throw new \DomainException('Los pagos en línea se cobran con la liga de pago, no en recepción.');
+            }
             $this->t()->update('payment_methods', ['is_active' => $m['is_active'] ? 0 : 1], ['id' => $id]);
             app()->audit()->log('payment_method.toggled', 'payment_method', $id, ['is_active' => $m['is_active']], ['is_active' => $m['is_active'] ? 0 : 1]);
             flash('success', 'Método actualizado.');

@@ -14,12 +14,11 @@ final class Sequence
 
     public function next(int $orgId, string $name): int
     {
-        return $this->db->transaction(function () use ($orgId, $name) {
-            $this->db->query('INSERT IGNORE INTO sequences (organization_id, name, value) VALUES (?, ?, 0)', [$orgId, $name]);
-            $v = (int) $this->db->value('SELECT value FROM sequences WHERE organization_id = ? AND name = ? FOR UPDATE', [$orgId, $name]) + 1;
-            $this->db->query('UPDATE sequences SET value = ? WHERE organization_id = ? AND name = ?', [$v, $orgId, $name]);
-            return $v;
-        });
+        // Un solo enunciado que crea o incrementa el contador con bloqueo exclusivo inmediato.
+        // (INSERT IGNORE + SELECT … FOR UPDATE provocaba bloqueos mutuos entre dos cajas cobrando al mismo tiempo.)
+        $this->db->query('INSERT INTO sequences (organization_id, name, value) VALUES (?, ?, LAST_INSERT_ID(1))
+            ON DUPLICATE KEY UPDATE value = LAST_INSERT_ID(value + 1)', [$orgId, $name]);
+        return (int) $this->db->value('SELECT LAST_INSERT_ID()');
     }
 
     public function folio(int $orgId, string $name, string $prefix): string

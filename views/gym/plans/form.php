@@ -15,6 +15,8 @@ $type = old('duration_type', $plan['duration_type'] ?? 'monthly');
     <?= ui_field('price', 'Precio (MXN)', $plan['price'] ?? '', ['type' => 'number', 'step' => '0.01', 'min' => 0, 'required' => true]) ?>
     <?= ui_select('status', 'Estado', ['active' => 'Activo (se puede vender)', 'inactive' => 'Inactivo'], $plan['status'] ?? 'active', ['required' => true]) ?>
     <?= ui_field('description', 'Descripción', $plan['description'] ?? '', ['wrap' => 'sm:col-span-3', 'maxlength' => 500]) ?>
+    <label class="flex items-start gap-2 text-sm sm:col-span-3"><input type="checkbox" name="online_sale" value="1" class="checkbox mt-0.5" <?= old('online_sale', $plan['online_sale'] ?? '') ? 'checked' : '' ?>>
+      <span>Ofrecer en la liga de pago en línea<span class="help block">Aparece como opción cuando el socio abre su liga de pago (recordatorios de WhatsApp o liga enviada desde recepción).</span></span></label>
   </section>
   <section class="card grid gap-4 sm:grid-cols-4">
     <h2 class="card-title sm:col-span-4">Vigencia y uso</h2>

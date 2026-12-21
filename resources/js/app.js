@@ -346,6 +346,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
   if (document.body.hasAttribute('data-autoprint')) setTimeout(() => window.print(), 300);
 
+  // Botones «Copiar»: data-copy="#id-del-campo".
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const el = document.querySelector(b.dataset.copy);
+    if (!el) return;
+    try { await navigator.clipboard.writeText(el.value || el.textContent); } catch (e) { el.select?.(); document.execCommand('copy'); }
+    const t = b.textContent; b.textContent = 'Copiado'; setTimeout(() => { b.textContent = t; }, 1500);
+  }));
+
   // Selector de sucursal: envía al cambiar.
   document.querySelectorAll('form[data-autosubmit] select').forEach((s) => s.addEventListener('change', () => s.form.submit()));
 

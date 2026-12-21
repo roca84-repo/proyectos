@@ -117,6 +117,14 @@ function gym_bootstrap(string $base, array $overrides = []): App
         $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class)));
     $app->bind(\App\Domain\Pos\PosService::class, fn (App $a) => new \App\Domain\Pos\PosService($a->make(Database::class), $a->make(TenantDb::class),
         $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class), $a->make(\App\Domain\Inventory\InventoryService::class)));
+    $app->bind(\App\Support\HttpClient::class, fn () => new \App\Support\HttpClient());
+    $app->bind(\App\Domain\Integrations\IntegrationService::class, fn (App $a) => new \App\Domain\Integrations\IntegrationService($a->make(Database::class), $a->make(Crypto::class)));
+    $app->bind(\App\Domain\Messaging\WhatsApp::class, fn (App $a) => new \App\Domain\Messaging\WhatsApp($a->make(\App\Support\HttpClient::class)));
+    $app->bind(\App\Domain\Payments\MercadoPago::class, fn (App $a) => new \App\Domain\Payments\MercadoPago($a->make(\App\Support\HttpClient::class)));
+    $app->bind(\App\Domain\Messaging\MessageService::class, fn (App $a) => new \App\Domain\Messaging\MessageService($a->make(Database::class),
+        $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Messaging\WhatsApp::class)));
+    $app->bind(\App\Domain\Payments\OnlinePaymentService::class, fn (App $a) => new \App\Domain\Payments\OnlinePaymentService($a->make(Database::class),
+        $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Payments\MercadoPago::class), $a->make(\App\Domain\Messaging\MessageService::class)));
     $app->bind(\App\Domain\Reports\ReportService::class, fn (App $a) => new \App\Domain\Reports\ReportService($a->make(TenantDb::class)));
     $app->bind(Router::class, function () use ($base) {
         $router = new Router();

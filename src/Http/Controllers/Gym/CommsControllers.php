@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Gym;
+
+use App\Core\HttpException;
+use App\Core\Request;
+use App\Core\Response;
+use App\Domain\Integrations\IntegrationService;
+use App\Domain\Messaging\MessageService;
+use App\Domain\Messaging\WhatsApp;
+use App\Domain\Payments\MercadoPago;
+use App\Domain\Payments\OnlinePaymentService;
+
+/** Configuración de WhatsApp Business y Mercado Pago de la empresa. */
+final class IntegrationController extends GymController
+{
+    private function ints(): IntegrationService
+    {
+        return $this->service(IntegrationService::class);
+    }
+
+    public function index(Request $r): Response
+    {
+        $org = tenant()->id();
+        $msg = $this->service(MessageService::class);
+        return view('gym/settings_integrations', ['wa' => $this->ints()->get($org, 'whatsapp'), 'mp' => $this->ints()->get($org, 'mercadopago'),
+            'templates' => $msg->templates($org), 'rules' => $msg->rules($org),
+            'onlinePlans' => $this->t()->all("SELECT name, price FROM membership_plans WHERE organization_id = :org AND status = 'active' AND online_sale = 1 ORDER BY price")]);
+    }
+
+    public function saveMercadoPago(Request $r): Response
+    {
+        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'access_token' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/', 'webhook_secret' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/']);
+        $current = $this->ints()->get(tenant()->id(), 'mercadopago');
+        $token = $d['access_token'] ?: ($current['secrets']['access_token'] ?? '');
+        if (!empty($d['enabled']) && !$token) {
+            throw new \DomainException('Captura el Access Token de producción para activar los pagos en línea.');
+        }
+        if ($d['access_token'] && str_starts_with($d['access_token'], 'TEST-')) {
+            flash('warning', 'Guardaste credenciales de prueba (TEST-): los pagos no serán reales.');
+        }
+        $this->ints()->save(tenant()->id(), 'mercadopago', !empty($d['enabled']), ['mode' => str_starts_with($token, 'TEST-') ? 'test' : 'production'],
+            ['access_token' => $d['access_token'], 'webhook_secret' => $d['webhook_secret']]);
+        return $this->test('mercadopago', 'Mercado Pago guardado.');
+    }
+
+    public function saveWhatsApp(Request $r): Response
+    {
+        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'phone_number_id' => 'nullable|max:30|regex:/^\d+$/', 'waba_id' => 'nullable|max:30|regex:/^\d+$/',
+            'access_token' => 'nullable|max:500|regex:/^[A-Za-z0-9_-]+$/', 'app_secret' => 'nullable|max:100|regex:/^[A-Za-z0-9]+$/']);
+        $current = $this->ints()->get(tenant()->id(), 'whatsapp');
+        if (!empty($d['enabled']) && (!($d['access_token'] ?: ($current['secrets']['access_token'] ?? '')) || !$d['phone_number_id'])) {
+            throw new \DomainException('Para activar WhatsApp captura el identificador del número y el token de acceso.');
+        }
+        $settings = ['phone_number_id' => $d['phone_number_id'], 'waba_id' => $d['waba_id'],
+            'verify_token' => $current['settings']['verify_token'] ?? bin2hex(random_bytes(12))];
+        $this->ints()->save(tenant()->id(), 'whatsapp', !empty($d['enabled']), $settings, ['access_token' => $d['access_token'], 'app_secret' => $d['app_secret']]);
+        return $this->test('whatsapp', 'WhatsApp guardado.');
+    }
+
+    /** Prueba la conexión con las credenciales guardadas y deja el resultado a la vista. */
+    private function test(string $provider, string $saved): Response
+    {
+        $org = tenant()->id();
+        $cfg = $this->ints()->get($org, $provider);
+        if (empty($cfg['secrets']['access_token'])) {
+            flash('success', $saved);
+            return redirect('/app/settings/integrations');
+        }
+        $res = $provider === 'mercadopago'
+            ? $this->service(MercadoPago::class)->test($cfg['secrets']['access_token'])
+            : $this->service(WhatsApp::class)->test($cfg['secrets']['access_token'], (string) ($cfg['settings']['phone_number_id'] ?? ''));
+        $this->ints()->markResult($org, $provider, $res['ok'], $res['error']);
+        $res['ok'] ? flash('success', $saved . ' Conexión verificada' . (($res['account'] ?? $res['phone'] ?? null) ? ': ' . ($res['account'] ?? $res['phone']) : '') . '.')
+            : flash('error', $saved . ' Pero la prueba de conexión falló: ' . $res['error']);
+        return redirect('/app/settings/integrations');
+    }
+
+    public function retest(Request $r): Response
+    {
+        $p = (string) $r->input('provider');
+        if (!in_array($p, IntegrationService::PROVIDERS, true)) {
+            throw new HttpException(422);
+        }
+        return $this->test($p, '');
+    }
+
+    public function templates(Request $r): Response
+    {
+        $org = tenant()->id();
+        $msg = $this->service(MessageService::class);
+        foreach (array_keys(MessageService::TEMPLATES) as $key) {
+            $t = (array) ($r->input('t')[$key] ?? []);
+            $msg->saveTemplate($org, $key, (string) ($t['meta_name'] ?? ''), (string) ($t['language'] ?? 'es_MX') ?: 'es_MX', !empty($t['enabled']));
+        }
+        $msg->saveRules($org, (array) $r->input('rules'));
+        flash('success', 'Plantillas y reglas de envío guardadas.');
+        return redirect('/app/settings/integrations#plantillas');
+    }
+}
+
+/** Registro de mensajes, liga de pago y consentimiento desde el expediente del socio. */
+final class MessageController extends GymController
+{
+    public function index(Request $r): Response
+    {
+        $w = ['m.organization_id = :org'];
+        $p = [];
+        if (($s = (string) $r->input('status')) && isset(MessageService::STATUS[$s])) {
+            $w[] = 'm.status = :s';
+            $p['s'] = $s;
+        }
+        if (($k = (string) $r->input('template')) && isset(MessageService::TEMPLATES[$k])) {
+            $w[] = 'm.template_key = :k';
+            $p['k'] = $k;
+        }
+        if ($member = (int) $r->input('member')) {
+            $w[] = 'm.member_id = :mem';
+            $p['mem'] = $member;
+        }
+        $rows = $this->t()->all('SELECT m.*, CONCAT(mb.first_name, \' \', mb.last_name) AS member_name, mb.member_number FROM messages m
+            LEFT JOIN members mb ON mb.id = m.member_id WHERE ' . implode(' AND ', $w) . ' ORDER BY m.id DESC LIMIT 300', $p);
+        $counts = array_column($this->t()->all('SELECT status, COUNT(*) n FROM messages WHERE organization_id = :org AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) GROUP BY status'), 'n', 'status');
+        return view('gym/messages/index', ['rows' => $rows, 'counts' => $counts, 'f' => ['status' => $s, 'template' => $k, 'member' => $member],
+            'enabled' => $this->service(IntegrationService::class)->enabled(tenant()->id(), 'whatsapp')]);
+    }
+
+    public function retry(Request $r, int $id): Response
+    {
+        $this->service(MessageService::class)->retry(tenant()->id(), $id);
+        flash('success', 'El mensaje se reintentará en el próximo envío.');
+        return back('/app/messages');
+    }
+
+    public function cancel(Request $r, int $id): Response
+    {
+        $this->service(MessageService::class)->cancel(tenant()->id(), $id, 'Cancelado por ' . auth()->user()['name']);
+        flash('success', 'Mensaje cancelado.');
+        return back('/app/messages');
+    }
+
+    /** Genera (o reutiliza) la liga de pago del socio para compartirla. */
+    public function payLink(Request $r, int $id): Response
+    {
+        $this->t()->findOrFail('members', $id);
+        $token = $this->service(OnlinePaymentService::class)->linkFor(tenant()->id(), $id, 'staff');
+        app()->audit()->log('payment_link.created', 'member', $id, null, ['source' => 'staff']);
+        session()->flash('pay_link', OnlinePaymentService::url($token));
+        return redirect("/app/members/$id?tab=cuentas");
+    }
+
+    public function consent(Request $r, int $id): Response
+    {
+        $d = $this->validate($r, ['opt_in' => 'nullable|in:1', 'prefs' => 'nullable|array']);
+        $this->t()->findOrFail('members', $id);
+        $this->service(MessageService::class)->setConsent(tenant()->id(), $id, !empty($d['opt_in']), 'recepción', (array) $d['prefs']);
+        flash('success', 'Preferencias de comunicación guardadas.');
+        return redirect("/app/members/$id");
+    }
+}

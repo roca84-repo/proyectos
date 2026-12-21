@@ -16,6 +16,10 @@ $tz = new DateTimeZone($l['org']['timezone']);
     <div><dt class="text-slate-500">Asistencias (30 días)</dt><dd class="font-medium"><?= (int) $visits30 ?></dd></div>
   </dl>
   <?php else: ?><p class="mt-2 text-sm text-slate-600">Acude a recepción para renovar.</p><?php endif ?>
+  <?php if (!empty($canRenew)): ?>
+    <form method="post" action="<?= e(url('/portal/renovar')) ?>" class="mt-4"><input type="hidden" name="_pt" value="<?= e(App\Http\Controllers\Portal\PortalController::csrf($l)) ?>">
+      <button class="btn btn-primary w-full">Renovar en línea</button></form>
+  <?php endif ?>
   <?php if ($balance > 0): ?><p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Tienes un saldo pendiente de <strong><?= e(money($balance)) ?></strong>. <a class="underline" href="<?= e(url('/portal/pagos')) ?>">Ver detalle</a></p><?php endif ?>
 </section>
 
