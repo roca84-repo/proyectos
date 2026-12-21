@@ -113,6 +113,28 @@ Pendiente para la Fase 5 (sin botones falsos en el portal): recompensas y promoc
 
 Total: 84 pruebas, 654 verificaciones.
 
+## Fase 5 — Terminada
+
+| Funcionalidad | Estado | Pruebas |
+|---|---|---|
+| Productos con SKU, código de barras, categoría, costo, precio, existencia y mínimo por sucursal | ✅ | `testCatalogAndInitialStock` |
+| Punto de venta con lector de código de barras, ticket térmico, descuento autorizado y cupones | ✅ | `testSaleMovesStockCashAndKardex`, `testDiscountNeedsPermissionAndReason`, `testCouponInPointOfSale` |
+| Venta transaccional: partidas, kardex y caja en una sola transacción; reenvío idempotente | ✅ | `testSaleMovesStockCashAndKardex` |
+| Sin ventas sin existencia (política configurable) y dos cajas vendiendo la última pieza a la vez | ✅ | `testNoSaleWithoutStockUnlessAllowed`, `testConcurrentLastUnit` (dos procesos reales) |
+| Devoluciones parciales y totales (reembolso proporcional al descuento, regreso opcional al inventario) | ✅ | `testPartialAndFullReturn`, `testReturnRequiresPermission` |
+| Compras con costo promedio y egreso opcional, entradas, salidas, ajustes autorizados, traspasos e inventario físico | ✅ | `testPurchaseAverageCostAndExpense`, `testTransferBetweenBranches`, `testPhysicalCount`, `testAdjustmentNeedsAuthorize` |
+| Kardex, ventas y devoluciones inmutables (triggers) | ✅ | `testKardexAndSalesImmutable` |
+| WhatsApp Business Platform (API oficial): credenciales cifradas por empresa, plantillas, consentimiento y preferencias | ✅ | `testCredentialsAreEncryptedAndVerified`, `testConsentRequired` |
+| Registro de mensajes con estado, errores, reintentos con espera creciente y estados de entrega por webhook firmado | ✅ | `testDispatchRetriesAndDeliveryStatuses` |
+| Recordatorios de vencimiento con liga de pago; cancelados automáticamente al pagar | ✅ | `testReminderWithPayLinkCancelledWhenPaid` |
+| Liga de pago con opciones de plan y Mercado Pago (Checkout Pro): renovación automática, sin duplicados, importe verificado | ✅ | `testPayLinkCheckoutAndWebhook`, `testAmountMismatchGoesToReview` |
+| Fidelización: puntos por pago, visita, renovación, referido, cumpleaños y antigüedad; recompensas y cupones sin duplicados | ✅ | `testPointsAreAwardedOnceAndReversed`, `testRedeemRewards`, `testReferralBirthdayAndSeniority` |
+| Recuperación: clasificación por riesgo, tareas, contactos (fecha, responsable, medio, resultado, próxima acción) y efectividad | ✅ | `testRecoveryWorkflow` |
+
+Corrección de fondo: los folios se generan con un incremento atómico (antes, dos cobros simultáneos podían bloquearse mutuamente).
+
+Total: 113 pruebas, 862 verificaciones.
+
 ## Despliegue
 
 | Ambiente | URL | Estado |
@@ -127,8 +149,8 @@ Notas del hosting: PHP 8.2.36; la Terminal web de cPanel no conecta (WebSocket),
 |---|---|
 | Prorrateo al cambiar de plan (hoy se cobra el plan nuevo completo, con descuento opcional) | 4 |
 | Integración física con torniquetes (la API ya está lista; depende del modelo del cliente) | Por cliente |
-| Clases, reservaciones, lista de espera; portal del socio (PWA) | 4 |
-| WhatsApp Business Platform, POS, inventario, fidelización, recuperación | 5 |
+| Activar WhatsApp y Mercado Pago con las cuentas de cada gimnasio (cuenta de WhatsApp Business verificada en Meta, plantillas aprobadas y credenciales de producción de Mercado Pago) | Por cliente |
+| Cupones en la venta de membresías (hoy aplican en el punto de venta) | 6 |
 | Competencias CrossFit, analítica avanzada | 6 |
 | Manual del socio | 4 (cuando exista el portal) |
 

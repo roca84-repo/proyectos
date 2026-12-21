@@ -185,3 +185,31 @@ Menú **Asistencias**: entradas por fecha, sucursal y socio; cambia *Mostrar* a 
 3. Desde la app ve su membresía y vencimiento, reserva y cancela clases, consulta pagos y descarga recibos, ve sus asistencias y actualiza sus datos de contacto.
 4. **QR de acceso (opcional):** en *Configuración*, «Mostrar el QR de acceso en el portal del socio». Apagado por defecto: los socios registran su entrada en la pantalla de registro o en recepción.
 5. Si el socio pierde el celular, genera un enlace nuevo: el anterior deja de funcionar.
+
+
+## Parte I · Punto de venta e inventario (Fase 5)
+
+1. **Productos** → Nuevo producto: SKU, código de barras (escanéalo en el campo), categoría, costo, precio, mínimo y existencia inicial. Desmarca «Controlar existencias» para servicios.
+2. **Vender**: escanea o toca productos, aplica descuento (requiere permiso) o cupón, elige el método y cobra. Se abre el ticket para impresora térmica. Requiere caja abierta.
+3. **Ventas** → abrir una venta → Devolución: piezas a devolver y si regresan al inventario. El reembolso sale de la caja abierta con el método de la venta.
+4. **Inventario**: Registrar compra (actualiza costo promedio; opcionalmente registra el egreso), Traspaso a otra sucursal e Inventario físico (contar y aplicar diferencias; aplicar requiere permiso de autorizar). Cada producto muestra su kardex.
+5. Configuración → «Permitir vender productos sin existencia» (apagado por defecto).
+
+## Parte J · WhatsApp y Mercado Pago
+
+1. Configuración → **WhatsApp y Mercado Pago**.
+2. Mercado Pago: pega el Access Token de producción; en tu aplicación de Mercado Pago configura el webhook con la URL que muestra la pantalla (evento «Pagos») y pega aquí la clave secreta.
+3. WhatsApp: identificador del número, token permanente y clave secreta de la app; en Meta configura el webhook (URL y token de verificación de la pantalla, campo «messages»).
+4. Crea en WhatsApp Manager las plantillas con el texto sugerido y escribe su nombre en la tabla. Las de vencimiento, vencida y recuperación llevan un botón «Visitar sitio web» con URL dinámica `…/pagar/{{1}}`.
+5. En cada plan de membresía marca **Ofrecer en la liga de pago**.
+6. Solo reciben mensajes los socios que aceptaron (casilla al darlos de alta, su expediente o su app). Si un socio paga, sus recordatorios pendientes se cancelan solos.
+7. Desde el expediente del socio (Cuentas y pagos) puedes generar su liga y enviarla con tu WhatsApp aunque la API no esté activa.
+8. **Mensajes** muestra cada envío, su estado (en cola, enviado, entregado, leído, falló) y permite reintentar.
+
+## Parte K · Fidelización y recuperación
+
+1. **Fidelización** → Reglas: puntos por pago, visita, renovación (doble si renueva a tiempo), referido, cumpleaños, antigüedad y vencimiento por inactividad.
+2. Recompensas (puntos, existencia, una vez por socio) y cupones (porcentaje o importe, usos máximos, vigencia). Los canjes se hacen en el expediente del socio → Puntos; al entregar se marca «Entregar»; cancelar devuelve los puntos.
+3. **Recuperación** → Por contactar: socios clasificados por riesgo (alto, medio, bajo) y motivo. Selecciona y crea tareas con responsable.
+4. Seguimiento: registra cada contacto (medio, resultado, próxima acción y fecha) o envía el WhatsApp de recuperación con liga de pago. Si el socio paga, la tarea se cierra sola como recuperada.
+5. Efectividad: tareas, contactados, recuperados e ingreso recuperado por periodo, responsable y medio.

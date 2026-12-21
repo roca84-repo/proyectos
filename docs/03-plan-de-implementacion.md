@@ -33,8 +33,8 @@ Escenarios: 6, 7.
 Actividades, horarios recurrentes, sesiones, cupos con bloqueo transaccional, lista de espera, reglas de cancelación y penalización, PWA del socio.
 Escenario: 3.
 
-## Fase 5 — WhatsApp, POS, inventario, fidelización, recuperación
-WhatsApp Business Platform (API oficial de Meta) con plantillas, consentimiento y cancelación de recordatorios al pagar; POS transaccional con kardex; puntos y recompensas sin duplicados; tareas de recuperación.
+## Fase 5 — WhatsApp, POS, inventario, fidelización, recuperación ✅ (entregada 21/12/2026)
+WhatsApp Business Platform (API oficial de Meta) con plantillas, consentimiento y cancelación de recordatorios al pagar; liga de pago con Mercado Pago que renueva la membresía sola; POS transaccional con kardex; puntos, recompensas y cupones sin duplicados; tareas de recuperación con reporte de efectividad.
 
 ## Fase 6 — Competencias CrossFit, analítica, optimización
 Eventos, categorías, WODs, captura por jueces desde móvil, desempates, marcador (polling; WebSockets si se migra a VPS).
