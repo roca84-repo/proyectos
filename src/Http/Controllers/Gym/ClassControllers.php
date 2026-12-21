@@ -181,7 +181,7 @@ final class ScheduleController extends GymController
 
     private function rules(): array
     {
-        return ['branch_id' => 'required|int', 'activity_id' => 'required|int', 'instructor_id' => 'nullable|int', 'weekday' => 'required|int|min:1|max:7',
+        return ['branch_id' => 'required|int', 'activity_id' => 'required|int', 'instructor_id' => 'nullable|int', 'weekdays' => 'required|array',
             'start_time' => 'required|regex:/^\d{2}:\d{2}$/', 'minutes' => 'required|int|min:5|max:600', 'capacity' => 'required|int|min:1|max:500',
             'room' => 'nullable|max:60', 'starts_on' => 'required|date', 'ends_on' => 'nullable|date', 'status' => 'required|in:active,inactive'];
     }
@@ -189,21 +189,34 @@ final class ScheduleController extends GymController
     public function index(Request $r): Response
     {
         $branch = (int) $r->input('branch_id') ?: null;
-        return view('gym/classes/schedules', ['schedules' => $this->c()->schedules($branch), 'branches' => $this->allowedBranches(),
+        return view('gym/classes/schedules', ['schedules' => $this->c()->scheduleGroups($branch), 'branches' => $this->allowedBranches(),
             'activities' => $this->c()->activities(true), 'instructors' => $this->c()->instructors(true), 'branch' => $branch]);
+    }
+
+    /** Días elegidos (casillas); acepta también el campo anterior «weekday» de un solo día. */
+    private function input(Request $r): array
+    {
+        $data = $r->all();
+        if (empty($data['weekdays']) && !empty($data['weekday'])) {
+            $data['weekdays'] = [(string) $data['weekday']];
+        }
+        return app()->make(\App\Core\Validator::class)->validate($data, $this->rules());
     }
 
     public function store(Request $r): Response
     {
-        $this->c()->saveSchedule(null, $this->validate($r, $this->rules()));
-        flash('success', 'Horario creado. Las sesiones de las próximas 3 semanas ya están en la agenda.');
+        $d = $this->input($r);
+        $this->c()->saveScheduleGroup(null, $d);
+        flash('success', count(array_unique($d['weekdays'])) > 1
+            ? 'Horario creado para ' . count(array_unique($d['weekdays'])) . ' días. Las clases de las próximas 3 semanas ya están en la agenda.'
+            : 'Horario creado. Las clases de las próximas 3 semanas ya están en la agenda.');
         return redirect('/app/classes/schedules');
     }
 
     public function update(Request $r, int $id): Response
     {
-        $this->c()->saveSchedule($id, $this->validate($r, $this->rules()));
-        flash('success', 'Horario actualizado. Las clases que ya tienen reservas conservan su hora.');
+        $this->c()->saveScheduleGroup($id, $this->input($r));
+        flash('success', 'Horario actualizado. Las clases que ya tienen reservas conservan su hora y su día.');
         return redirect('/app/classes/schedules');
     }
 }

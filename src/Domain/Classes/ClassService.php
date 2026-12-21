@@ -152,10 +152,94 @@ final class ClassService
         }
         return $this->t->all("SELECT s.*, a.name AS activity, a.color, i.name AS instructor, b.name AS branch FROM class_schedules s
             JOIN activities a ON a.id = s.activity_id JOIN branches b ON b.id = s.branch_id LEFT JOIN instructors i ON i.id = s.instructor_id
-            WHERE s.organization_id = :org $w ORDER BY s.status, s.weekday, s.start_time", $p);
+            WHERE s.organization_id = :org AND s.status <> 'archived' $w ORDER BY s.status, s.weekday, s.start_time", $p);
     }
 
-    public function saveSchedule(?int $id, array $d): int
+    /**
+     * Horarios agrupados: un renglón por horario con todos sus días (cada día es un registro con el mismo group_key).
+     * @return list<array> cada grupo trae los datos comunes + 'weekdays' (int[]) + 'id' de su primer día.
+     */
+    public function scheduleGroups(?int $branchId = null): array
+    {
+        $groups = [];
+        foreach ($this->schedules($branchId) as $row) {
+            $key = $row['group_key'] ?: 'id' . $row['id'];
+            if (!isset($groups[$key])) {
+                $groups[$key] = $row + ['weekdays' => []];
+            }
+            $groups[$key]['weekdays'][] = (int) $row['weekday'];
+        }
+        foreach ($groups as &$g) {
+            sort($g['weekdays']);
+        }
+        unset($g);
+        $groups = array_values($groups);
+        usort($groups, fn ($a, $b) => [$a['status'] !== 'active', $a['weekdays'][0], $a['start_time']] <=> [$b['status'] !== 'active', $b['weekdays'][0], $b['start_time']]);
+        return $groups;
+    }
+
+    /**
+     * Crea o edita un horario con uno o varios días de la semana.
+     * Al editar ($id = cualquier día del grupo): los días que siguen se actualizan, los nuevos se crean y los que se quitan
+     * se archivan (sus clases futuras sin reservas se cancelan; las que tienen reservas se conservan).
+     * @return string group_key
+     */
+    public function saveScheduleGroup(?int $id, array $d): string
+    {
+        $days = array_values(array_unique(array_map('intval', (array) ($d['weekdays'] ?? []))));
+        sort($days);
+        if ($days === [] || array_filter($days, fn ($n) => $n < 1 || $n > 7)) {
+            throw new \DomainException('Selecciona al menos un día de la semana.');
+        }
+        $existing = [];
+        if ($id) {
+            $base = $this->t->findOrFail('class_schedules', $id);
+            if ($base['status'] === 'archived') {
+                throw new HttpException(404, 'Horario no encontrado.');
+            }
+            $group = $base['group_key'];
+            if ($group) {
+                $rows = $this->t->all("SELECT * FROM class_schedules WHERE organization_id = :org AND group_key = :g AND status <> 'archived' ORDER BY id", ['g' => $group]);
+            } else {
+                $group = bin2hex(random_bytes(16));
+                $rows = [$base];
+            }
+            foreach ($rows as $row) {
+                $existing[(int) $row['weekday']][] = $row;
+            }
+        } else {
+            $group = bin2hex(random_bytes(16));
+        }
+        $this->db->transaction(function () use ($days, $existing, $d, $group) {
+            foreach ($existing as $wd => $rows) {
+                foreach ($rows as $i => $row) {
+                    if ($i === 0 && in_array($wd, $days, true)) {
+                        $this->saveSchedule((int) $row['id'], ['weekday' => $wd] + $d, $group, false);
+                    } else {
+                        $this->archiveSchedule($row);
+                    }
+                }
+            }
+            foreach ($days as $wd) {
+                if (!isset($existing[$wd])) {
+                    $this->saveSchedule(null, ['weekday' => $wd] + $d, $group, false);
+                }
+            }
+        });
+        $this->generate((int) tenant()->id());
+        return $group;
+    }
+
+    /** Quita un día de un horario: deja de generar clases y cancela las futuras que no tienen reservas. */
+    private function archiveSchedule(array $old): void
+    {
+        $row = ['status' => 'archived', 'updated_at' => Database::now()];
+        $this->t->update('class_schedules', $row, ['id' => $old['id']]);
+        app()->audit()->log('class_schedule.removed', 'class_schedule', (int) $old['id'], ['status' => $old['status'], 'weekday' => $old['weekday']], $row);
+        $this->applyScheduleChange((int) $old['id'], $old, ['status' => 'archived'] + $old);
+    }
+
+    public function saveSchedule(?int $id, array $d, ?string $group = null, bool $generate = true): int
     {
         $this->checkRefs($d);
         if (!empty($d['ends_on']) && $d['ends_on'] < $d['starts_on']) {
@@ -167,14 +251,16 @@ final class ClassService
             'status' => $d['status'] ?? 'active', 'updated_at' => Database::now()];
         if ($id) {
             $old = $this->t->findOrFail('class_schedules', $id);
-            $this->t->update('class_schedules', $row, ['id' => $id]);
+            $this->t->update('class_schedules', $row + ($group ? ['group_key' => $group] : []), ['id' => $id]);
             app()->audit()->log('class_schedule.updated', 'class_schedule', $id, array_intersect_key($old, $row), $row);
             $this->applyScheduleChange($id, $old, $row);
         } else {
-            $id = $this->t->insert('class_schedules', $row + ['created_at' => Database::now()]);
+            $id = $this->t->insert('class_schedules', $row + ['group_key' => $group ?? bin2hex(random_bytes(16)), 'created_at' => Database::now()]);
             app()->audit()->log('class_schedule.created', 'class_schedule', $id, null, $row);
         }
-        $this->generate((int) tenant()->id());
+        if ($generate) {
+            $this->generate((int) tenant()->id());
+        }
         return $id;
     }
 

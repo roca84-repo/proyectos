@@ -109,6 +109,47 @@ final class ClassesTest extends Phase4Case
         $this->assertSame('#ef4444', $this->db->value('SELECT color FROM activities WHERE id = ?', [$s['cf']]), 'Color de la actividad');
     }
 
+    public function testScheduleWithSeveralWeekdays(): void
+    {
+        $s = $this->setup4();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $tz = new \DateTimeZone('America/Mexico_City');
+        $base = ['branch_id' => (string) $s['branch1'], 'activity_id' => (string) $s['yoga'], 'start_time' => '20:30', 'minutes' => '60',
+            'capacity' => '1', 'starts_on' => today_local('America/Mexico_City'), 'status' => 'active'];
+        $a->post('/app/classes/schedules', $base + ['weekdays' => []]);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM class_schedules WHERE organization_id = ? AND start_time = '20:30:00'", [$org]), 'Sin días no se crea');
+        $a->post('/app/classes/schedules', $base + ['weekdays' => ['1', '3', '5']]);
+        $rows = $this->db->all("SELECT * FROM class_schedules WHERE organization_id = ? AND start_time = '20:30:00' ORDER BY weekday", [$org]);
+        $this->assertSame([1, 3, 5], array_map(fn ($r) => (int) $r['weekday'], $rows), 'Un registro por día marcado');
+        $this->assertSame(1, count(array_unique(array_column($rows, 'group_key'))), 'Los tres días forman un solo horario');
+        $ids = array_column($rows, 'id');
+        $days = $this->db->all('SELECT starts_at FROM class_sessions WHERE schedule_id IN (' . implode(',', $ids) . ')');
+        $wds = array_unique(array_map(fn ($r) => (int) (new \DateTimeImmutable($r['starts_at'], new \DateTimeZone('UTC')))->setTimezone($tz)->format('N'), $days));
+        sort($wds);
+        $this->assertSame([1, 3, 5], array_values($wds), 'Solo genera clases en Lun, Mié y Vie');
+        $page = $a->get('/app/classes/schedules')->body;
+        $this->assertTrue(str_contains($page, 'Lun, Mié y Vie'), 'El listado muestra un renglón con sus días');
+        // Reserva en la próxima clase del miércoles; luego se quita el miércoles y se agregan martes y jueves.
+        $wed = (int) $this->db->value("SELECT id FROM class_sessions WHERE schedule_id = ? AND status = 'scheduled' ORDER BY starts_at LIMIT 1", [$rows[1]['id']]);
+        $a->post("/app/classes/sessions/$wed/book", ['member_id' => (string) $s['m3']]);
+        $this->assertSame('booked', $this->db->value('SELECT status FROM class_bookings WHERE session_id = ? AND member_id = ?', [$wed, $s['m3']]), 'Reserva hecha');
+        $a->post("/app/classes/schedules/{$rows[0]['id']}", array_merge($base, ['weekdays' => ['1', '2', '4', '5'], 'capacity' => '8']));
+        $now = $this->db->all("SELECT * FROM class_schedules WHERE group_key = ? ORDER BY weekday", [$rows[0]['group_key']]);
+        $active = array_map(fn ($r) => (int) $r['weekday'], array_filter($now, fn ($r) => $r['status'] === 'active'));
+        $this->assertSame([1, 2, 4, 5], array_values($active), 'Se agregan Mar y Jue, se quita Mié');
+        $this->assertSame('archived', $this->db->value('SELECT status FROM class_schedules WHERE id = ?', [$rows[1]['id']]), 'El miércoles queda archivado');
+        $this->assertSame((int) $rows[0]['id'], (int) $now[0]['id'], 'El lunes conserva su registro');
+        $this->assertSame(8, (int) $this->db->value('SELECT capacity FROM class_schedules WHERE id = ?', [$rows[0]['id']]), 'Los cambios comunes aplican a todos los días');
+        $this->assertSame('scheduled', $this->db->value('SELECT status FROM class_sessions WHERE id = ?', [$wed]), 'La clase del miércoles con reserva se conserva');
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM class_sessions WHERE schedule_id = ? AND status = 'scheduled' AND id <> ?", [$rows[1]['id'], $wed]), 'Las demás del miércoles se cancelan');
+        $page = $a->get('/app/classes/schedules')->body;
+        $this->assertTrue(str_contains($page, 'Lun, Mar, Jue y Vie'), 'El listado refleja los nuevos días');
+        // Formato anterior (un solo día) sigue funcionando.
+        $a->post('/app/classes/schedules', array_merge($base, ['start_time' => '21:45', 'weekday' => '6']));
+        $this->assertSame(6, (int) $this->db->value("SELECT weekday FROM class_schedules WHERE organization_id = ? AND start_time = '21:45:00'", [$org]), 'Acepta un solo día');
+    }
+
     public function testBookingWaitlistAndPromotion(): void
     {
         $s = $this->setup4();
