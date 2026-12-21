@@ -2,6 +2,7 @@
 $name = $member['first_name'] . ' ' . $member['last_name'];
 App\Core\View::extend('layouts/app', ['title' => $name, 'breadcrumbs' => [['Socios', '/app/members'], ['#' . $member['member_number'] . ' ' . $name, null]]]);
 $tabs = ['resumen' => 'Resumen', 'membresias' => 'Membresías', 'cuentas' => 'Cuentas y pagos', 'acceso' => 'Acceso y asistencias', 'clases' => 'Clases', 'notas' => 'Notas', 'documentos' => 'Documentos'];
+if (can('loyalty.view')) { $tabs['puntos'] = 'Puntos'; }
 if (can('audit.view')) { $tabs['historial'] = 'Historial'; }
 $link = fn (string $t) => url("/app/members/{$member['id']}?tab=$t");
 $colors = ['green' => 'bg-green-500', 'yellow' => 'bg-amber-400', 'red' => 'bg-red-500'];
@@ -365,6 +366,66 @@ $canDiscount = can('discounts.authorize');
       <?php if (!$accessEvents): ?><tr><td colspan="4" class="py-6 text-center text-slate-500">Sin accesos registrados.</td></tr><?php endif ?>
       </tbody></table></div>
   </section>
+</div>
+
+<?php elseif ($tab === 'puntos' && can('loyalty.view')):
+  $loy = app()->make(App\Domain\Loyalty\LoyaltyService::class);
+  $orgId = tenant()->id();
+  $pts = $loy->balance($orgId, (int) $member['id']);
+  $lrules = $loy->rules($orgId);
+  $referrer = $member['referred_by_member_id'] ? db()->one('SELECT member_number, first_name, last_name FROM members WHERE id = ?', [$member['referred_by_member_id']]) : null;
+  $referred = db()->all('SELECT id, member_number, first_name, last_name FROM members WHERE organization_id = ? AND referred_by_member_id = ?', [$orgId, $member['id']]);
+  $rst = ['issued' => ['Por entregar', 'blue'], 'used' => ['Entregada', 'green'], 'cancelled' => ['Cancelada', 'gray'], 'expired' => ['Vencida', 'gray']];
+?>
+<?php if (!$lrules['enabled']): ?><div class="alert alert-warning mb-4">El programa de puntos está desactivado<?= can('loyalty.view') ? ' (<a class="link" href="' . e(url('/app/loyalty')) . '">Fidelización</a>)' : '' ?>.</div><?php endif ?>
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6">
+    <section class="card"><p class="stat-label">Puntos disponibles</p><p class="text-4xl font-semibold"><?= number_format($pts) ?></p></section>
+    <?php if (can('loyalty.create')): ?>
+    <section class="card"><h2 class="card-title">Canjear recompensa</h2>
+      <?php $avail = $loy->rewards($orgId, true); if (!$avail): ?><p class="mt-2 text-sm text-slate-500">No hay recompensas activas.</p><?php endif ?>
+      <ul class="mt-2 space-y-2"><?php foreach ($avail as $rw): ?>
+        <li class="flex items-center justify-between gap-2 text-sm"><span><?= e($rw['name']) ?> <span class="text-slate-500">· <?= number_format((int) $rw['points_cost']) ?> pts</span></span>
+          <?= $pts >= (int) $rw['points_cost'] ? ui_post_button("/app/members/{$member['id']}/redeem", 'Canjear', '¿Canjear «' . $rw['name'] . '» por ' . (int) $rw['points_cost'] . ' puntos?', 'btn btn-primary btn-sm', ['reward_id' => $rw['id']]) : '<span class="text-xs text-slate-400">Faltan ' . number_format((int) $rw['points_cost'] - $pts) . '</span>' ?></li>
+      <?php endforeach ?></ul>
+    </section>
+    <?php endif ?>
+    <section class="card"><h2 class="card-title">Referidos</h2>
+      <p class="mt-2 text-sm"><?= $referrer ? 'Lo recomendó #' . (int) $referrer['member_number'] . ' ' . e($referrer['first_name'] . ' ' . $referrer['last_name']) . '.' : 'Sin registro de quién lo recomendó.' ?></p>
+      <?php if ($referred): ?><p class="mt-1 text-sm">Ha recomendado a: <?= e(implode(', ', array_map(fn ($x) => $x['first_name'] . ' ' . $x['last_name'], $referred))) ?>.</p><?php endif ?>
+      <?php if (!$referrer && can('members.update')): ?>
+      <form method="post" action="<?= e(url("/app/members/{$member['id']}/referral")) ?>" class="mt-3 flex items-end gap-2"><?= csrf_field() ?>
+        <?= ui_field('referrer_number', 'Número del socio que lo recomendó', '', ['type' => 'number', 'min' => 1]) ?><button class="btn btn-secondary">Registrar</button></form>
+      <?php endif ?>
+    </section>
+    <?php if (can('loyalty.authorize')): ?>
+    <form method="post" action="<?= e(url("/app/members/{$member['id']}/points")) ?>" class="card space-y-3" data-loading><?= csrf_field() ?>
+      <h2 class="card-title">Ajustar puntos</h2>
+      <div class="grid grid-cols-2 gap-3"><?= ui_field('points', 'Puntos (+ o −)', '', ['type' => 'number', 'required' => true]) ?><?= ui_field('note', 'Motivo', '', ['required' => true, 'maxlength' => 255]) ?></div>
+      <button class="btn btn-secondary w-full">Aplicar</button></form>
+    <?php endif ?>
+  </div>
+  <div class="space-y-6 lg:col-span-2">
+    <?php $mine = $loy->redemptions($orgId, (int) $member['id']); if ($mine): ?>
+    <section class="card"><h2 class="card-title">Canjes</h2>
+      <ul class="mt-2 divide-y divide-slate-100 text-sm"><?php foreach ($mine as $x): ?>
+        <li class="flex flex-wrap items-center justify-between gap-2 py-2"><span><?= e($x['reward']) ?> · <span class="font-mono"><?= e($x['code']) ?></span>
+          <span class="text-xs text-slate-500">· <?= e(local_dt($x['created_at'])) ?><?= $x['status'] === 'issued' ? ' · entregar antes del ' . e(local_date($x['expires_on'])) : '' ?></span></span>
+          <span class="flex items-center gap-2"><?= ui_badge(...$rst[$x['status']]) ?>
+          <?php if ($x['status'] === 'issued' && can('loyalty.create')): ?>
+            <?= ui_post_button("/app/loyalty/redemptions/{$x['id']}", 'Entregar', '', 'btn btn-secondary btn-sm', ['action' => 'use']) ?>
+            <?= ui_post_button("/app/loyalty/redemptions/{$x['id']}", 'Cancelar', '¿Cancelar el canje? Los puntos regresan al socio.', 'btn btn-danger-soft btn-sm', ['action' => 'cancel']) ?>
+          <?php endif ?></span></li>
+      <?php endforeach ?></ul></section>
+    <?php endif ?>
+    <section class="card p-0"><h2 class="card-title px-5 py-4">Movimientos de puntos</h2>
+      <div class="table-wrap"><table class="table text-sm"><thead><tr><th>Fecha</th><th>Concepto</th><th class="text-right">Puntos</th></tr></thead><tbody>
+        <?php foreach ($loy->history($orgId, (int) $member['id']) as $h): ?>
+          <tr><td class="whitespace-nowrap"><?= e(local_dt($h['created_at'])) ?></td><td><?= e(App\Domain\Loyalty\LoyaltyService::TYPES[$h['type']] ?? $h['type']) ?><p class="text-xs text-slate-500"><?= e($h['note'] ?? '') ?><?= $h['user_name'] ? ' · ' . e($h['user_name']) : '' ?></p></td>
+            <td class="text-right font-medium <?= (int) $h['points'] < 0 ? 'text-red-700' : 'text-emerald-700' ?>"><?= (int) $h['points'] > 0 ? '+' : '' ?><?= number_format((int) $h['points']) ?></td></tr>
+        <?php endforeach ?>
+      </tbody></table></div></section>
+  </div>
 </div>
 
 <?php elseif ($tab === 'historial'): ?>

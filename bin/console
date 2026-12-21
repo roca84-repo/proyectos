@@ -44,6 +44,17 @@ $tasks = [
         }
     }],
     'messages_send' => [60, fn () => $app->make(\App\Domain\Messaging\MessageService::class)->dispatch(40)],
+    // Fidelización (cumpleaños, antigüedad, vencimiento de puntos) y cierre automático de tareas de recuperación.
+    'loyalty_daily' => [21600, function () use ($app, $db) {
+        foreach ($db()->all("SELECT id FROM organizations WHERE status = 'active'") as $o) {
+            try {
+                $app->make(\App\Domain\Loyalty\LoyaltyService::class)->daily((int) $o['id']);
+                $app->make(\App\Domain\Recovery\RecoveryService::class)->autoClose((int) $o['id']);
+            } catch (\Throwable $e) {
+                $app->log('Fidelización/recuperación ' . $o['id'] . ': ' . $e->getMessage());
+            }
+        }
+    }],
     'cleanup' => [86400, function () use ($db) {
         $d = $db();
         $d->query('DELETE FROM sessions WHERE last_activity < ?', [time() - (int) app()->config('session.lifetime') * 60]);

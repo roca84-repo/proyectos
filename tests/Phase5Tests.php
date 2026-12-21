@@ -526,3 +526,168 @@ final class OnlineTest extends Phase5Case
         $this->assertStatus(403, $this->as('recep@a.test')->get('/app/settings/integrations'), 'Recepción no configura integraciones');
     }
 }
+
+/** Fase 5C y 5D: fidelización y recuperación de socios. */
+final class GrowthTest extends Phase5Case
+{
+    protected static array $g = [];
+
+    private function setupGrowth(): array
+    {
+        if (self::$g) {
+            return self::$g;
+        }
+        $this->setup5();
+        $a = $this->owner('a');
+        $a->post('/app/loyalty/rules', ['enabled' => '1', 'points_per_100' => '5', 'visit_points' => '1', 'renewal_bonus' => '20', 'referral_points' => '100',
+            'birthday_points' => '50', 'seniority' => '6:100', 'expiry_months' => '12']);
+        $plan = $this->plan($a, 'Mensual fidelidad', 1000);
+        $m = $this->member($a, 'Pedro', 'Puntos', ['phone' => '9930001111']);
+        $a->post("/app/members/$m/memberships", ['membership_plan_id' => (string) $plan, 'starts_on' => today_local('America/Mexico_City')]);
+        return self::$g = ['plan' => $plan, 'm' => $m];
+    }
+
+    private function points(int $m): int
+    {
+        return (int) $this->db->value('SELECT COALESCE(SUM(points), 0) FROM loyalty_ledger WHERE member_id = ?', [$m]);
+    }
+
+    public function testPointsAreAwardedOnceAndReversed(): void
+    {
+        $g = $this->setupGrowth();
+        $a = $this->owner('a');
+        $key = bin2hex(random_bytes(12));
+        $this->pay($a, $g['m'], 1000, 'cash', [(int) $this->rec($g['m'])['id']], $key);
+        $this->assertSame(50, $this->points($g['m']), '5 puntos por cada $100');
+        $this->pay($a, $g['m'], 1000, 'cash', [], $key);
+        $this->assertSame(50, $this->points($g['m']), 'Un pago reenviado no da puntos dos veces');
+        $org = Fixtures::$f['orgA'];
+        $loy = $this->app->make(\App\Domain\Loyalty\LoyaltyService::class);
+        $loy->onVisit($org, $g['m'], '2026-12-21');
+        $loy->onVisit($org, $g['m'], '2026-12-21');
+        $this->assertSame(51, $this->points($g['m']), 'Una visita por día');
+        $extra = $this->db->value('SELECT id FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$g['m']]);
+        $this->pay($a, $g['m'], 200, 'cash');
+        $pid = (int) $this->db->value('SELECT id FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$g['m']]);
+        $this->assertTrue($pid !== (int) $extra && $this->points($g['m']) === 61, 'Un anticipo de $200 da 10 puntos');
+        $a->post("/app/payments/$pid/reverse", ['reason' => 'Error de captura']);
+        $this->assertSame(51, $this->points($g['m']), 'Al reversar el pago se retiran sus puntos');
+        if ($this->db->value("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'loyalty_ledger_no_update'")) {
+            $this->assertThrows(fn () => $this->db->query('UPDATE loyalty_ledger SET points = 999 LIMIT 1'), \PDOException::class, 'El libro de puntos no se modifica');
+        }
+    }
+
+    public function testRedeemRewards(): void
+    {
+        $g = $this->setupGrowth();
+        $a = $this->owner('a');
+        $a->post('/app/loyalty/rewards', ['name' => 'Shaker de regalo', 'points_cost' => '30', 'once_per_member' => '1', 'redeem_days' => '15']);
+        $a->post('/app/loyalty/rewards', ['name' => 'Mes gratis', 'points_cost' => '5000']);
+        $shaker = (int) $this->db->value("SELECT id FROM rewards WHERE name = 'Shaker de regalo'");
+        $big = (int) $this->db->value("SELECT id FROM rewards WHERE name = 'Mes gratis'");
+        $before = $this->points($g['m']);
+        $this->assertTrue($before >= 30, 'Tiene puntos suficientes');
+        $a->post("/app/members/{$g['m']}/redeem", ['reward_id' => (string) $shaker]);
+        $x = $this->db->one('SELECT * FROM reward_redemptions WHERE member_id = ? AND reward_id = ?', [$g['m'], $shaker]);
+        $this->assertTrue($x && strlen($x['code']) === 8 && $x['status'] === 'issued', 'Canje con código de entrega');
+        $this->assertSame($before - 30, $this->points($g['m']), 'Descuenta los puntos');
+        $a->post("/app/members/{$g['m']}/redeem", ['reward_id' => (string) $shaker]);
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM reward_redemptions WHERE member_id = ? AND reward_id = ?', [$g['m'], $shaker]), 'Recompensa de una vez: no se duplica');
+        $a->post("/app/members/{$g['m']}/redeem", ['reward_id' => (string) $big]);
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM reward_redemptions WHERE reward_id = ?', [$big]), 'Sin puntos suficientes no se canjea');
+        $this->assertStatus(403, $this->as('recep@a.test')->post("/app/members/{$g['m']}/redeem", ['reward_id' => (string) $shaker]), 'Recepción sin permiso de fidelización');
+        $a->post("/app/loyalty/redemptions/{$x['id']}", ['action' => 'cancel']);
+        $this->assertSame($before, $this->points($g['m']), 'Cancelar el canje devuelve los puntos');
+        $a->post("/app/loyalty/redemptions/{$x['id']}", ['action' => 'cancel']);
+        $this->assertSame($before, $this->points($g['m']), 'Y solo una vez');
+        $a->post("/app/members/{$g['m']}/redeem", ['reward_id' => (string) $shaker]);
+        $this->assertSame(2, (int) $this->db->value('SELECT COUNT(*) FROM reward_redemptions WHERE member_id = ? AND reward_id = ?', [$g['m'], $shaker]), 'Tras cancelar puede volver a canjearla');
+        $this->assertTrue(str_contains($a->get("/app/members/{$g['m']}?tab=puntos")->body, 'Shaker de regalo'), 'Se ve en la pestaña Puntos');
+    }
+
+    public function testCouponInPointOfSale(): void
+    {
+        $p = $this->setup5();
+        $this->setupGrowth();
+        $a = $this->owner('a');
+        $a->post('/app/loyalty/coupons', ['code' => 'bienvenida10', 'discount_type' => 'percent', 'value' => '10', 'max_uses' => '1']);
+        $p['agua'] = $this->product($a, 'cupon-agua', 'Agua para cupón', 20, 8, 50);
+        $recep = $this->as('recep@a.test');
+        $this->sell($recep, [$p['agua'] => 5], ['coupon' => 'BIENVENIDA10']);
+        $s = $this->lastSale();
+        $this->assertSame(['100.00', '10.00', '90.00'], [$s['subtotal'], $s['discount'], $s['total']], 'El cupón aplica 10% (recepción puede usarlo sin permiso de descuento)');
+        $this->assertTrue((bool) $s['coupon_id'] && (bool) $this->db->value('SELECT id FROM coupon_uses WHERE sale_id = ?', [$s['id']]), 'Uso registrado');
+        $n = (int) $this->db->value('SELECT COUNT(*) FROM sales');
+        $this->sell($recep, [$p['agua'] => 1], ['coupon' => 'BIENVENIDA10']);
+        $this->assertSame($n, (int) $this->db->value('SELECT COUNT(*) FROM sales'), 'Agotado: no se vuelve a usar');
+        $this->sell($a, [$p['agua'] => 1], ['coupon' => 'NOEXISTE']);
+        $this->assertSame($n, (int) $this->db->value('SELECT COUNT(*) FROM sales'), 'Cupón inexistente: no vende');
+    }
+
+    public function testReferralBirthdayAndSeniority(): void
+    {
+        $g = $this->setupGrowth();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $num = (int) $this->db->value('SELECT member_number FROM members WHERE id = ?', [$g['m']]);
+        $new = $this->member($a, 'Nueva', 'Referida', ['birth_date' => '1995-' . substr(today_local('America/Mexico_City'), 5)]);
+        $a->post("/app/members/$new/referral", ['referrer_number' => (string) $num]);
+        $this->assertSame($g['m'], (int) $this->db->value('SELECT referred_by_member_id FROM members WHERE id = ?', [$new]), 'Referido registrado');
+        $before = $this->points($g['m']);
+        $this->pay($a, $new, 100, 'cash');
+        $this->pay($a, $new, 100, 'cash');
+        $this->assertSame($before + 100, $this->points($g['m']), 'Quien recomendó recibe 100 puntos, una sola vez');
+        $this->db->query("UPDATE members SET status = 'active', registered_on = '2025-01-01' WHERE id = ?", [$new]);
+        $loy = $this->app->make(\App\Domain\Loyalty\LoyaltyService::class);
+        $loy->daily($org);
+        $loy->daily($org);
+        $types = array_column($this->db->all('SELECT type FROM loyalty_ledger WHERE member_id = ?', [$new]), 'type');
+        $this->assertSame(1, count(array_keys($types, 'birthday')), 'Regalo de cumpleaños una vez al año');
+        $this->assertSame(1, count(array_keys($types, 'seniority')), 'Reconocimiento por 6 meses de antigüedad una sola vez');
+    }
+
+    public function testRecoveryWorkflow(): void
+    {
+        $g = $this->setupGrowth();
+        $a = $this->owner('a');
+        $m = $this->member($a, 'Lucas', 'Ausente', ['phone' => '9937778888']);
+        $a->post("/app/members/$m/memberships", ['membership_plan_id' => (string) $g['plan'], 'starts_on' => today_local('America/Mexico_City')]);
+        $this->pay($a, $m, 1000, 'cash', [(int) $this->rec($m)['id']]);
+        $ended = (new \DateTimeImmutable(today_local('America/Mexico_City')))->modify('-10 days')->format('Y-m-d');
+        $this->db->query("UPDATE member_memberships SET ends_on = ?, status = 'expired' WHERE member_id = ?", [$ended, $m]);
+        $this->db->query("UPDATE members SET status = 'expired' WHERE id = ?", [$m]);
+        $page = $a->get('/app/recovery')->body;
+        $this->assertTrue(str_contains($page, 'Lucas Ausente') && str_contains($page, 'Membresía vencida'), 'Aparece por contactar con su motivo');
+        $c = array_values(array_filter($this->inOrg(Fixtures::$f['orgA'], fn () => $this->app->make(\App\Domain\Recovery\RecoveryService::class)->candidates()), fn ($x) => (int) $x['id'] === $m))[0] ?? null;
+        $this->assertSame(['high', 'expired'], [$c['risk'] ?? null, $c['reason'] ?? null], 'Riesgo alto por membresía vencida');
+        $a->post('/app/recovery/tasks', ['member_ids' => [(string) $m], 'assigned_to' => (string) Fixtures::$f['recepA'], 'due_days' => '1']);
+        $a->post('/app/recovery/tasks', ['member_ids' => [(string) $m]]);
+        $this->assertSame(1, (int) $this->db->value("SELECT COUNT(*) FROM recovery_tasks WHERE member_id = ? AND status = 'open'", [$m]), 'Una sola tarea abierta por socio');
+        $t = (int) $this->db->value('SELECT id FROM recovery_tasks WHERE member_id = ?', [$m]);
+        $a->post("/app/recovery/tasks/$t/contact", ['channel' => 'llamada', 'result' => 'renovara', 'next_action' => 'Llamar el viernes', 'next_action_on' => today_local('America/Mexico_City')]);
+        $ct = $this->db->one('SELECT * FROM recovery_contacts WHERE task_id = ?', [$t]);
+        $this->assertSame(['llamada', 'renovara', 'Llamar el viernes'], [$ct['channel'], $ct['result'], $ct['next_action']], 'Contacto con medio, resultado y próxima acción');
+        $this->assertTrue((int) $ct['user_id'] === Fixtures::$f['ownerA'], 'Con su responsable');
+        $this->pay($a, $m, 500, 'cash');
+        $this->app->make(\App\Domain\Recovery\RecoveryService::class)->autoClose(Fixtures::$f['orgA']);
+        $this->assertSame(['done', 'renovo'], array_values($this->db->one('SELECT status, outcome FROM recovery_tasks WHERE id = ?', [$t])), 'Al pagar, la tarea se cierra como recuperada');
+        $this->assertTrue(str_contains($a->get('/app/recovery?v=report')->body, 'Recuperados'), 'Reporte de efectividad');
+        $rep = $this->inOrg(Fixtures::$f['orgA'], function () {
+            $ctx = $this->app->make(\App\Domain\Tenancy\TenantContext::class);
+            $ctx->set($this->db->one('SELECT * FROM organizations WHERE id = ?', [Fixtures::$f['orgA']]), [Fixtures::$f['branchA']], true, Fixtures::$f['branchA']);
+            return $this->app->make(\App\Domain\Recovery\RecoveryService::class)->effectiveness(today_local('America/Mexico_City'), today_local('America/Mexico_City'));
+        });
+        $this->assertTrue($rep['recovered'] >= 1 && $rep['amount'] >= 500 && $rep['contacted'] >= 1, 'Cuenta contactados, recuperados e ingreso recuperado');
+        $this->assertStatus(403, $this->as('instructor@a.test')->get('/app/recovery'), 'Un instructor no ve la recuperación');
+    }
+
+    public function testPagesRender(): void
+    {
+        $g = $this->setupGrowth();
+        $a = $this->owner('a');
+        foreach (['/app/loyalty', '/app/recovery', '/app/recovery?v=tasks', '/app/recovery?v=report', "/app/members/{$g['m']}?tab=puntos", '/app/pos', '/app'] as $u) {
+            $this->assertStatus(200, $a->get($u), "Abre $u");
+        }
+        $this->assertStatus(403, $this->as('recep@a.test')->get('/app/loyalty'), 'Recepción no administra fidelización');
+    }
+}

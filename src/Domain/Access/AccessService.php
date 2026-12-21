@@ -242,6 +242,7 @@ final class AccessService
                     app()->log('autoAttend: ' . $e->getMessage());
                 }
             }
+            app()->make(\App\Domain\Loyalty\LoyaltyService::class)->onVisit(tenant()->id(), $memberId, today_local());
             return $res;
         });
     }

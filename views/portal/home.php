@@ -41,4 +41,15 @@ $tz = new DateTimeZone($l['org']['timezone']);
     <?php if (!$next): ?><li class="text-sm text-slate-500">No tienes clases reservadas.</li><?php endif ?>
   </ul>
 </section>
+<?php if (!empty($points)): ?>
+<section class="card">
+  <div class="flex items-center justify-between"><h2 class="font-semibold">Mis puntos</h2><span class="text-2xl font-semibold text-brand-700"><?= number_format($points['balance']) ?></span></div>
+  <?php if ($points['rewards']): ?>
+  <p class="mt-1 text-sm text-slate-500">Canjéalos en recepción por:</p>
+  <ul class="mt-2 space-y-1.5 text-sm"><?php foreach (array_slice($points['rewards'], 0, 6) as $rw): ?>
+    <li class="flex justify-between gap-2"><span><?= e($rw['name']) ?></span><span class="<?= $points['balance'] >= (int) $rw['points_cost'] ? 'font-semibold text-emerald-700' : 'text-slate-500' ?>"><?= number_format((int) $rw['points_cost']) ?> pts</span></li>
+  <?php endforeach ?></ul>
+  <?php endif ?>
+</section>
+<?php endif ?>
 <a class="block text-center text-sm font-medium text-brand-700" href="<?= e(url('/portal/asistencias')) ?>">Ver mis asistencias</a>

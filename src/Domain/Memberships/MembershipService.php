@@ -200,6 +200,7 @@ final class MembershipService
             }
             $this->t->update('member_memberships', $upd, ['id' => $membershipId]);
             $this->members->recomputeStatus((int) $mm['member_id']);
+            app()->make(\App\Domain\Loyalty\LoyaltyService::class)->onRenewal(tenant()->id(), (int) $mm['member_id'], $rec, $early);
             app()->audit()->log('membership.renewed', 'member_membership', $membershipId, ['ends_on' => $mm['ends_on'], 'status' => $mm['status']],
                 ['ends_on' => $ends, 'early' => $early, 'price' => $plan['price'], 'discount' => $discount]);
             return $rec;

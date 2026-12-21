@@ -40,7 +40,7 @@ final class PosController extends GymController
     {
         $d = $this->validate($r, ['items' => 'required|array', 'payment_method_id' => 'required|int', 'reference' => 'nullable|max:100',
             'discount' => 'nullable|numeric|min:0|max:9999999', 'discount_reason' => 'nullable|max:255', 'received' => 'nullable|numeric|min:0|max:9999999',
-            'member_number' => 'nullable|int|min:1', 'customer_name' => 'nullable|max:150', 'idempotency_key' => 'required|regex:/^[A-Za-z0-9-]{16,64}$/']);
+            'member_number' => 'nullable|int|min:1', 'customer_name' => 'nullable|max:150', 'coupon' => 'nullable|max:30', 'idempotency_key' => 'required|regex:/^[A-Za-z0-9-]{16,64}$/']);
         $memberId = null;
         if (!empty($d['member_number'])) {
             $memberId = (int) $this->t()->value('SELECT id FROM members WHERE organization_id = :org AND member_number = :n', ['n' => (int) $d['member_number']]);
@@ -50,7 +50,7 @@ final class PosController extends GymController
         }
         $items = array_map(fn ($it) => ['product_id' => (int) ($it['product_id'] ?? 0), 'quantity' => (int) ($it['quantity'] ?? 0)], array_values(array_filter((array) $d['items'], 'is_array')));
         $res = $this->pos()->sell($items, ['payment_method_id' => $d['payment_method_id'], 'reference' => $d['reference'], 'discount' => $d['discount'] ?? 0,
-            'discount_reason' => $d['discount_reason'], 'received' => $d['received'], 'member_id' => $memberId, 'customer_name' => $d['customer_name']], $d['idempotency_key']);
+            'discount_reason' => $d['discount_reason'], 'received' => $d['received'], 'member_id' => $memberId, 'customer_name' => $d['customer_name'], 'coupon' => $d['coupon']], $d['idempotency_key']);
         if (!$res['duplicate']) {
             flash('success', 'Venta registrada.');
         }

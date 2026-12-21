@@ -60,6 +60,10 @@ final class PosService
         if ($discount < 0) {
             throw new \DomainException('El descuento no puede ser negativo.');
         }
+        $coupon = strtoupper(trim((string) ($d['coupon'] ?? '')));
+        if ($coupon !== '' && $discount > 0) {
+            throw new \DomainException('Usa el cupón o un descuento manual, no los dos.');
+        }
         if ($discount > 0 && !can('discounts.authorize')) {
             throw new HttpException(403, 'No tienes permiso para aplicar descuentos.');
         }
@@ -77,7 +81,7 @@ final class PosService
             $this->t->findOrFail('members', $memberId);
         }
         try {
-            return $this->db->transaction(function () use ($lines, $discount, $d, $method, $reference, $memberId, $idempotencyKey) {
+            return $this->db->transaction(function () use ($lines, $discount, $d, $method, $reference, $memberId, $idempotencyKey, $coupon) {
                 $session = $this->cash->requireOpenSession();
                 $branch = (int) $session['branch_id'];
                 $products = [];
@@ -91,6 +95,13 @@ final class PosService
                     $subtotal += $qty * (float) $p['price'];
                 }
                 $subtotal = self::r($subtotal);
+                $cp = null;
+                if ($coupon !== '') {
+                    // El cupón ya está autorizado por quien lo creó: no requiere permiso de descuento.
+                    $cp = app()->make(\App\Domain\Loyalty\LoyaltyService::class)->applyCoupon(tenant()->id(), $coupon, $memberId, $subtotal);
+                    $discount = self::r($cp['discount']);
+                    $d['discount_reason'] = 'Cupón ' . $coupon;
+                }
                 if ($discount > $subtotal) {
                     throw new \DomainException('El descuento no puede ser mayor que el subtotal.');
                 }
@@ -107,7 +118,8 @@ final class PosService
                     'customer_name' => $memberId ? null : (trim((string) ($d['customer_name'] ?? '')) ?: null),
                     'subtotal' => $subtotal, 'discount' => $discount, 'total' => $total, 'refunded' => 0, 'status' => 'completed',
                     'payment_method_id' => $method['id'], 'method_kind' => $method['kind'], 'reference' => $reference, 'received' => $received,
-                    'cash_session_id' => $session['id'], 'sold_by' => auth()->id(), 'discount_authorized_by' => $discount > 0 ? auth()->id() : null,
+                    'cash_session_id' => $session['id'], 'sold_by' => auth()->id(), 'discount_authorized_by' => $discount > 0 && !$cp ? auth()->id() : null,
+                    'coupon_id' => $cp['coupon_id'] ?? null,
                     'discount_reason' => $discount > 0 ? mb_substr(trim((string) $d['discount_reason']), 0, 255) : null,
                     'idempotency_key' => $idempotencyKey, 'created_at' => Database::now()]);
                 foreach ($lines as $pid => $qty) {
@@ -118,6 +130,13 @@ final class PosService
                 }
                 if ($total > 0) {
                     $this->cash->record((int) $session['id'], 'sale', $method['kind'], $total, 'Venta ' . $folio, saleId: $id);
+                }
+                $loyalty = app()->make(\App\Domain\Loyalty\LoyaltyService::class);
+                if ($cp) {
+                    $loyalty->recordCouponUse(tenant()->id(), $cp['coupon_id'], $memberId, $id, $discount);
+                }
+                if ($memberId && $total > 0) {
+                    $loyalty->onSale(tenant()->id(), $memberId, $id, $total);
                 }
                 app()->audit()->log($discount > 0 ? 'sale.created_with_discount' : 'sale.created', 'sale', $id, null,
                     ['folio' => $folio, 'total' => $total, 'discount' => $discount, 'reason' => $d['discount_reason'] ?? null, 'method' => $method['name'], 'items' => $lines]);

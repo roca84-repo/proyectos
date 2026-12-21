@@ -134,7 +134,9 @@ final class PortalController extends Controller
         $orgId = (int) $l['organization_id'];
         $canRenew = app()->make(\App\Domain\Integrations\IntegrationService::class)->enabled($orgId, 'mercadopago')
             && (bool) $t->value("SELECT 1 FROM membership_plans WHERE organization_id = :org AND status = 'active' AND online_sale = 1 AND price > 0 LIMIT 1");
-        return $this->page('home', ['mm' => $mm, 'balance' => $balance, 'next' => $next, 'visits30' => $visits, 'canRenew' => $canRenew], $r);
+        $loy = app()->make(\App\Domain\Loyalty\LoyaltyService::class);
+        $points = $loy->rules($orgId)['enabled'] ? ['balance' => $loy->balance($orgId, $mid), 'rewards' => $loy->rewards($orgId, true)] : null;
+        return $this->page('home', ['mm' => $mm, 'balance' => $balance, 'next' => $next, 'visits30' => $visits, 'canRenew' => $canRenew, 'points' => $points], $r);
     }
 
     /** «Renovar en línea»: abre la liga de pago del socio (elige plan y paga en Mercado Pago). */

@@ -125,6 +125,8 @@ function gym_bootstrap(string $base, array $overrides = []): App
         $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Messaging\WhatsApp::class)));
     $app->bind(\App\Domain\Payments\OnlinePaymentService::class, fn (App $a) => new \App\Domain\Payments\OnlinePaymentService($a->make(Database::class),
         $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Payments\MercadoPago::class), $a->make(\App\Domain\Messaging\MessageService::class)));
+    $app->bind(\App\Domain\Loyalty\LoyaltyService::class, fn (App $a) => new \App\Domain\Loyalty\LoyaltyService($a->make(Database::class)));
+    $app->bind(\App\Domain\Recovery\RecoveryService::class, fn (App $a) => new \App\Domain\Recovery\RecoveryService($a->make(Database::class), $a->make(TenantDb::class)));
     $app->bind(\App\Domain\Reports\ReportService::class, fn (App $a) => new \App\Domain\Reports\ReportService($a->make(TenantDb::class)));
     $app->bind(Router::class, function () use ($base) {
         $router = new Router();

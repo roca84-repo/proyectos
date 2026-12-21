@@ -120,6 +120,7 @@ final class BillingService
                     'reference' => $reference, 'applied' => $applied, 'advance' => self::round($amount - $applied)]);
                 // Regla obligatoria: al pagar se cancelan sus recordatorios de pago pendientes (y se confirma por WhatsApp).
                 app()->make(\App\Domain\Messaging\MessageService::class)->onPayment(tenant()->id(), $memberId, $id);
+                app()->make(\App\Domain\Loyalty\LoyaltyService::class)->onPayment(tenant()->id(), $memberId, $id, $amount);
                 return ['payment_id' => $id, 'duplicate' => false];
             });
         } catch (\PDOException $e) {
@@ -155,6 +156,7 @@ final class BillingService
             $applied = $this->applyFromPayment($id, $memberId, $receivableIds);
             app()->audit()->log('payment.created_online', 'payment', $id, null, ['member' => $memberId, 'amount' => $amount, 'method' => $method['name'],
                 'reference' => $reference, 'applied' => $applied], origin: 'webhook');
+            app()->make(\App\Domain\Loyalty\LoyaltyService::class)->onPayment(tenant()->id(), $memberId, $id, $amount);
             return ['payment_id' => $id, 'duplicate' => false];
         });
     }
@@ -238,6 +240,7 @@ final class BillingService
             if ($session) {
                 $this->cash->record((int) $session['id'], 'reversal', $p['method_kind'], -(float) $p['amount'], "Reverso del pago {$p['folio']}", paymentId: $paymentId);
             }
+            app()->make(\App\Domain\Loyalty\LoyaltyService::class)->onReversal(tenant()->id(), $paymentId);
             app()->audit()->log('payment.reversed', 'payment', $paymentId, ['status' => 'confirmed'], ['status' => 'reversed', 'reason' => $reason, 'amount' => $p['amount']]);
         });
     }

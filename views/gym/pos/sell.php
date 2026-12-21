@@ -67,7 +67,10 @@ $cfg = ['products' => $products, 'methods' => $methodsJson, 'allowNegative' => $
         <dd><input id="pos_discount" name="discount" type="number" step="0.01" min="0" class="input w-28 text-right" x-model="discount" placeholder="0.00"></dd></div>
       <div x-show="Number(discount) > 0" x-cloak><?= ui_field('discount_reason', 'Motivo del descuento', '', ['maxlength' => 255]) ?></div>
       <?php endif ?>
+      <div class="flex items-center justify-between gap-3"><dt class="text-slate-500"><label for="pos_coupon">Cupón</label></dt>
+        <dd><input id="pos_coupon" name="coupon" class="input w-28 text-right uppercase" maxlength="30" placeholder="Código" autocomplete="off"></dd></div>
       <div class="flex justify-between pt-1 text-lg font-semibold"><dt>Total</dt><dd x-text="fmt(total)"></dd></div>
+      <p class="text-xs text-slate-500">El descuento del cupón se calcula al cobrar.</p>
     </dl>
     <div class="grid gap-3 sm:grid-cols-2">
       <div><label class="label" for="pos_method">Método de pago</label>

@@ -202,6 +202,22 @@ return function (Router $r): void {
             $r->post('/inventory/counts/{id}', [Gym\InventoryController::class, 'saveCount'], ['can:inventory.create']);
             $r->post('/inventory/counts/{id}/cancel', [Gym\InventoryController::class, 'cancelCount'], ['can:inventory.create']);
 
+            // Fidelización y recuperación (Fase 5)
+            $r->get('/loyalty', [Gym\LoyaltyController::class, 'index'], ['can:loyalty.view']);
+            $r->post('/loyalty/rules', [Gym\LoyaltyController::class, 'rules'], ['can:loyalty.update']);
+            $r->post('/loyalty/rewards', [Gym\LoyaltyController::class, 'reward'], ['can:loyalty.update']);
+            $r->post('/loyalty/coupons', [Gym\LoyaltyController::class, 'coupon'], ['can:loyalty.update']);
+            $r->post('/loyalty/coupons/{id}/toggle', [Gym\LoyaltyController::class, 'toggleCoupon'], ['can:loyalty.update']);
+            $r->post('/loyalty/redemptions/{id}', [Gym\LoyaltyController::class, 'closeRedemption'], ['can:loyalty.create']);
+            $r->post('/members/{id}/redeem', [Gym\LoyaltyController::class, 'redeem'], ['can:loyalty.create']);
+            $r->post('/members/{id}/points', [Gym\LoyaltyController::class, 'adjust'], ['can:loyalty.authorize']);
+            $r->post('/members/{id}/referral', [Gym\LoyaltyController::class, 'referral'], ['can:members.update']);
+            $r->get('/recovery', [Gym\RecoveryController::class, 'index'], ['can:recovery.view']);
+            $r->post('/recovery/tasks', [Gym\RecoveryController::class, 'create'], ['can:recovery.create']);
+            $r->post('/recovery/tasks/{id}/contact', [Gym\RecoveryController::class, 'contact'], ['can:recovery.update']);
+            $r->post('/recovery/tasks/{id}/close', [Gym\RecoveryController::class, 'close'], ['can:recovery.update']);
+            $r->post('/recovery/tasks/{id}/whatsapp', [Gym\RecoveryController::class, 'sendWhatsApp'], ['can:recovery.update']);
+
             $r->get('/reports', [Gym\ReportController::class, 'index'], ['can:reports.view']);
             $r->get('/reports/view', [Gym\ReportController::class, 'show'], ['can:reports.view']);
             $r->get('/reports/export', [Gym\ReportController::class, 'export'], ['can:reports.export']);
