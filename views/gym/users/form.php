@@ -21,6 +21,15 @@ foreach ($roles as $r) {
       <div></div>
       <?= ui_field('password', 'Contraseña inicial', '', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'help' => 'Mínimo 10 caracteres, con letras y números. Pide al usuario cambiarla al entrar.']) ?>
       <?= ui_field('password_confirmation', 'Confirmar contraseña', '', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password']) ?>
+    <?php elseif ((int) $user['id'] !== auth()->id()): ?>
+      <div class="sm:col-span-2 border-t border-slate-100 pt-4">
+        <p class="text-sm font-medium text-slate-700">Cambiar contraseña</p>
+        <p class="text-xs text-slate-500">Déjalo en blanco para conservar la actual. Al cambiarla se cierran todas las sesiones del usuario.</p>
+      </div>
+      <?= ui_field('password', 'Nueva contraseña', '', ['type' => 'password', 'autocomplete' => 'new-password', 'help' => 'Mínimo 10 caracteres, con letras y números.']) ?>
+      <?= ui_field('password_confirmation', 'Confirmar nueva contraseña', '', ['type' => 'password', 'autocomplete' => 'new-password']) ?>
+    <?php else: ?>
+      <p class="sm:col-span-2 text-xs text-slate-500">Para cambiar tu propia contraseña entra a <a class="underline" href="<?= e(url('/account')) ?>">Mi cuenta</a>.</p>
     <?php endif ?>
   </section>
   <section class="card space-y-6">

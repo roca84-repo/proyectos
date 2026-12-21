@@ -153,6 +153,21 @@ final class StaffService
             ['name' => $d['name'], 'email' => $d['email'], 'roles' => array_map('intval', $d['role_ids']), 'branches' => array_map('intval', $d['branch_ids'])]);
     }
 
+    /** El administrador fija una nueva contraseña a otro usuario de su empresa. */
+    public function setUserPassword(int $id, string $password, array $actor): void
+    {
+        $user = $this->t->findOrFail('users', $id);
+        if ($id === (int) $actor['id']) {
+            throw new \DomainException('Cambia tu propia contraseña desde «Mi cuenta».');
+        }
+        if (!empty($user['is_superadmin'])) {
+            throw new HttpException(403, 'No puedes cambiar la contraseña de este usuario.');
+        }
+        // Solo quien podría asignar todos sus roles puede cambiarle la contraseña (evita escalar privilegios).
+        $this->assertAssignable($this->userRoleIds($id), $this->userBranchIds($id) ?: [tenant()->branchId()], $actor);
+        app()->make(\App\Domain\Identity\AccountService::class)->setPassword($user, $password);
+    }
+
     public function setUserStatus(int $id, string $status, array $actor): void
     {
         $user = $this->t->findOrFail('users', $id);

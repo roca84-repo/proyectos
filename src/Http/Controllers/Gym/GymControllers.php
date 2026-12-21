@@ -244,9 +244,13 @@ final class UserController extends GymController
         $d = $this->validate($r, [
             'name' => 'required|max:150', 'email' => "required|email|unique:users,email,$id", 'phone' => 'nullable|phone',
             'role_ids' => 'required|array', 'branch_ids' => 'required|array',
+            'password' => 'nullable|password|confirmed',
         ]);
         $this->staff()->updateUser($id, $d, auth()->user());
-        flash('success', 'Usuario actualizado.');
+        if (!empty($d['password'])) {
+            $this->staff()->setUserPassword($id, $d['password'], auth()->user());
+        }
+        flash('success', !empty($d['password']) ? 'Usuario actualizado y contraseña cambiada. Se cerraron sus sesiones.' : 'Usuario actualizado.');
         return redirect('/app/users');
     }
 

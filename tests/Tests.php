@@ -165,6 +165,36 @@ final class AuthTest extends TestCase
         $this->assertRedirect('/login', $this->client('10.4.0.3')->login('pwd@a.test', Fixtures::PASS), 'La contraseña anterior ya no sirve');
     }
 
+    public function testAdminSetsUserPasswordFromEdit(): void
+    {
+        $f = Fixtures::$f;
+        $uid = Fixtures::staff($this->app, $f['orgA'], $f['branchA'], 'adminpwd@a.test', 'receptionist');
+        $role = (int) $this->db->value("SELECT id FROM roles WHERE organization_id = ? AND `key` = 'receptionist'", [$f['orgA']]);
+        $user = $this->client('10.4.1.1');
+        $user->login('adminpwd@a.test', Fixtures::PASS);
+        $owner = $this->client('10.4.1.2');
+        Fixtures::login($owner, $this->app, 'owner@a.test');
+        $base = ['name' => 'Usuario adminpwd', 'email' => 'adminpwd@a.test', 'role_ids' => [$role], 'branch_ids' => [$f['branchA']]];
+        $this->assertTrue(str_contains($owner->get("/app/users/$uid/edit")->body, 'Nueva contraseña'), 'El formulario de edición muestra el campo');
+        $owner->post("/app/users/$uid", $base + ['password' => 'corta', 'password_confirmation' => 'corta']);
+        $this->assertStatus(200, $user->get('/app'), 'Contraseña inválida: no cambia nada');
+        $owner->post("/app/users/$uid", $base + ['password' => '', 'password_confirmation' => '']);
+        $this->assertStatus(200, $user->get('/app'), 'En blanco conserva la contraseña y las sesiones');
+        $owner->post("/app/users/$uid", $base + ['password' => 'ClaveNueva2026', 'password_confirmation' => 'ClaveNueva2026']);
+        $this->assertRedirect('/login', $user->get('/app'), 'Al cambiarla se cierran sus sesiones');
+        $this->assertRedirect('/login', $this->client('10.4.1.3')->login('adminpwd@a.test', Fixtures::PASS), 'La anterior ya no sirve');
+        $this->assertRedirect('/app', $this->client('10.4.1.4')->login('adminpwd@a.test', 'ClaveNueva2026'), 'Entra con la nueva');
+        $this->assertTrue((bool) $this->db->value("SELECT COUNT(*) FROM audit_logs WHERE action = 'user.password_changed' AND entity_id = ?", [(string) $uid]), 'Queda en bitácora');
+        // Un gerente no puede cambiar la contraseña del propietario.
+        Fixtures::staff($this->app, $f['orgA'], $f['branchA'], 'gerpwd@a.test', 'manager');
+        $mgr = $this->client('10.4.1.5');
+        $mgr->login('gerpwd@a.test', Fixtures::PASS);
+        $ownerRole = (int) $this->db->value("SELECT id FROM roles WHERE organization_id = ? AND `key` = 'owner'", [$f['orgA']]);
+        $mgr->post("/app/users/{$f['ownerA']}", ['name' => 'Dueño A', 'email' => 'owner@a.test', 'role_ids' => [$ownerRole], 'branch_ids' => [$f['branchA']],
+            'password' => 'Hackeada2026x', 'password_confirmation' => 'Hackeada2026x']);
+        $this->assertRedirect('/login', $this->client('10.4.1.6')->login('owner@a.test', 'Hackeada2026x'), 'El gerente no pudo cambiar la del propietario');
+    }
+
     public function testRevokeSessionFromAccount(): void
     {
         $a = $this->client('10.5.0.1');
