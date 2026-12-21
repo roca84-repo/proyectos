@@ -48,14 +48,14 @@ final class MercadoPago
             'expiration_date_to' => $p['expires_at'],
             'statement_descriptor' => mb_substr(preg_replace('/[^A-Za-z0-9 ]/', '', (string) ($p['descriptor'] ?? 'GIMNASIO')), 0, 22),
         ];
-        $test = str_starts_with($token, 'TEST-');
+        $test = !empty($p['test']) || str_starts_with($token, 'TEST-');
         // En modo prueba no se manda el correo real del socio: Mercado Pago exige comprador de prueba.
         if (!$test && !empty($p['payer_email'])) {
             $body['payer'] = ['email' => $p['payer_email']];
         }
         $r = $this->http->request('POST', self::API . '/checkout/preferences', $this->headers($token, $p['reference']), $body);
         if (in_array($r['status'], [200, 201], true) && !empty($r['json']['id'])) {
-            $point = $test && !empty($r['json']['sandbox_init_point']) ? $r['json']['sandbox_init_point'] : ($r['json']['init_point'] ?? '');
+            $point = str_starts_with($token, 'TEST-') && !empty($r['json']['sandbox_init_point']) ? $r['json']['sandbox_init_point'] : ($r['json']['init_point'] ?? '');
             return ['ok' => true, 'id' => (string) $r['json']['id'], 'init_point' => (string) $point, 'error' => null];
         }
         return ['ok' => false, 'id' => null, 'init_point' => null, 'error' => self::error($r)];

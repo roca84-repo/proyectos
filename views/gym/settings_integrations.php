@@ -20,7 +20,9 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
       <?= $badge($mp) ?></div>
     <?php if ($mp['last_error']): ?><div class="alert alert-error text-sm"><?= e($mp['last_error']) ?></div><?php endif ?>
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" value="1" class="checkbox" <?= $mp['enabled'] ? 'checked' : '' ?>> Recibir pagos en línea</label>
-    <?= ui_field('access_token', 'Access Token de producción', '', ['placeholder' => I::mask($mp['secrets']['access_token'] ?? null) ?: 'APP_USR-…', 'autocomplete' => 'off',
+    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="test_mode" value="1" class="checkbox mt-0.5" <?= ($mp['settings']['mode'] ?? '') === 'test' ? 'checked' : '' ?>>
+      <span>Modo de prueba <span class="block text-xs text-slate-500">Usa las credenciales de prueba de tu aplicación; se paga con una cuenta compradora de prueba y no se mueve dinero real.</span></span></label>
+    <?= ui_field('access_token', 'Access Token', '', ['placeholder' => I::mask($mp['secrets']['access_token'] ?? null) ?: 'APP_USR-…', 'autocomplete' => 'off',
         'help' => $mp['configured'] ? 'Déjalo en blanco para conservar el guardado.' : 'Empieza con APP_USR-. Se guarda cifrado.']) ?>
     <?= ui_field('webhook_secret', 'Clave secreta del webhook', '', ['placeholder' => I::mask($mp['secrets']['webhook_secret'] ?? null) ?: 'Opcional, recomendada', 'autocomplete' => 'off',
         'help' => 'En tu aplicación → Webhooks → Configurar notificaciones: pega la URL de abajo, marca el evento «Pagos» y copia aquí la clave secreta.']) ?>

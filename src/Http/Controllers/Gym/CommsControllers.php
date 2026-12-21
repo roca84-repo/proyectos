@@ -31,16 +31,17 @@ final class IntegrationController extends GymController
 
     public function saveMercadoPago(Request $r): Response
     {
-        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'access_token' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/', 'webhook_secret' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/']);
+        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'test_mode' => 'nullable|in:1', 'access_token' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/', 'webhook_secret' => 'nullable|max:200|regex:/^[A-Za-z0-9_-]+$/']);
         $current = $this->ints()->get(tenant()->id(), 'mercadopago');
         $token = $d['access_token'] ?: ($current['secrets']['access_token'] ?? '');
         if (!empty($d['enabled']) && !$token) {
             throw new \DomainException('Captura el Access Token de producción para activar los pagos en línea.');
         }
-        if ($d['access_token'] && str_starts_with($d['access_token'], 'TEST-')) {
-            flash('warning', 'Guardaste credenciales de prueba (TEST-): los pagos no serán reales.');
+        $test = !empty($d['test_mode']) || str_starts_with($token, 'TEST-');
+        if ($test) {
+            flash('warning', 'Modo de prueba activo: los pagos no son reales. Paga con una cuenta compradora de prueba de Mercado Pago.');
         }
-        $this->ints()->save(tenant()->id(), 'mercadopago', !empty($d['enabled']), ['mode' => str_starts_with($token, 'TEST-') ? 'test' : 'production'],
+        $this->ints()->save(tenant()->id(), 'mercadopago', !empty($d['enabled']), ['mode' => $test ? 'test' : 'production'],
             ['access_token' => $d['access_token'], 'webhook_secret' => $d['webhook_secret']]);
         return $this->test('mercadopago', 'Mercado Pago guardado.');
     }

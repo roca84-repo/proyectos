@@ -113,6 +113,7 @@ final class OnlinePaymentService
             'membership_plan_id' => $plan['id'], 'amount' => $plan['price'], 'external_reference' => $ref, 'status' => 'pending', 'created_at' => Database::now()]);
         $base = rtrim(url('/'), '/');
         $res = $this->mp->createPreference($cfg['secrets']['access_token'], [
+            'test' => ($cfg['settings']['mode'] ?? '') === 'test',
             'title' => "{$plan['name']} · {$l['org']['name']}", 'amount' => (float) $plan['price'], 'reference' => $ref,
             'notification_url' => $base . '/webhooks/mercadopago/' . $cfg['webhook_key'], 'back_url' => $base . '/pagar/' . $token . '/resultado?ref=' . $ref,
             'payer_email' => $l['member']['email'] ?: null, 'descriptor' => $l['org']['name'],
