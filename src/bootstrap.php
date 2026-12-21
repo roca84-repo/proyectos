@@ -113,6 +113,10 @@ function gym_bootstrap(string $base, array $overrides = []): App
     $app->bind(\App\Domain\Access\KioskService::class, fn (App $a) => new \App\Domain\Access\KioskService($a->make(Database::class), $a->make(TenantDb::class),
         $a->make(Crypto::class), $a->make(\App\Domain\Access\AccessService::class)));
     $app->bind(\App\Domain\Access\ApiTokenService::class, fn (App $a) => new \App\Domain\Access\ApiTokenService($a->make(Database::class), $a->make(TenantDb::class)));
+    $app->bind(\App\Domain\Inventory\InventoryService::class, fn (App $a) => new \App\Domain\Inventory\InventoryService($a->make(Database::class), $a->make(TenantDb::class),
+        $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class)));
+    $app->bind(\App\Domain\Pos\PosService::class, fn (App $a) => new \App\Domain\Pos\PosService($a->make(Database::class), $a->make(TenantDb::class),
+        $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class), $a->make(\App\Domain\Inventory\InventoryService::class)));
     $app->bind(\App\Domain\Reports\ReportService::class, fn (App $a) => new \App\Domain\Reports\ReportService($a->make(TenantDb::class)));
     $app->bind(Router::class, function () use ($base) {
         $router = new Router();

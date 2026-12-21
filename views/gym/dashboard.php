@@ -49,6 +49,12 @@ $catalog = app()->config('saas.features');
   <?php endif ?>
 </div>
 <?php endif ?>
+<?php if ($shop): ?>
+<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <?php if (can('pos.view')): ?><a href="<?= e(url('/app/pos/sales')) ?>" class="stat"><p class="stat-label">Ventas de mostrador hoy</p><p class="stat-value"><?= e(money($shop['amount'])) ?></p><p class="stat-foot"><?= $shop['sales'] ?> venta(s)</p></a><?php endif ?>
+  <?php if (can('inventory.view')): ?><a href="<?= e(url('/app/products?low=1')) ?>" class="stat"><p class="stat-label">Productos bajo su mínimo</p><p class="stat-value <?= $shop['low'] ? 'text-amber-600' : '' ?>"><?= $shop['low'] ?></p><p class="stat-foot"><?= $shop['low'] ? 'Conviene resurtir' : 'Existencias en orden' ?></p></a><?php endif ?>
+</div>
+<?php endif ?>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
   <?php if ($att): ?>
   <section class="card lg:col-span-3"><h2 class="card-title">Asistencias de los últimos 14 días</h2>

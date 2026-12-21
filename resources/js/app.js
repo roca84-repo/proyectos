@@ -239,6 +239,65 @@ document.addEventListener('alpine:init', () => {
     dismiss() { this.dismissed = true; try { localStorage.setItem('gc-install-dismissed', '1'); } catch (e) { /* sin almacenamiento */ } },
   }));
 
+  // Punto de venta: búsqueda, lector de código de barras (teclado), carrito, descuento y cambio.
+  window.Alpine.data('posCart', (cfg) => ({
+    products: cfg.products, methods: cfg.methods, method: cfg.methods[0]?.id ?? null, allowNegative: cfg.allowNegative,
+    q: '', lines: [], discount: '', received: '', notice: '',
+    get results() {
+      const q = this.q.trim().toLowerCase();
+      if (!q) return this.products.slice(0, 24);
+      return this.products.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase() === q || (p.barcode || '').toLowerCase() === q).slice(0, 24);
+    },
+    get subtotal() { return this.lines.reduce((a, l) => a + l.qty * l.price, 0); },
+    get total() { return Math.max(0, this.subtotal - (Number(this.discount) || 0)); },
+    get change() { const r = Number(this.received) || 0; return r > 0 ? r - this.total : 0; },
+    get kind() { return this.methods.find((m) => m.id === this.method)?.kind; },
+    needsRef() { return !!this.methods.find((m) => m.id === this.method)?.ref; },
+    inCart(id) { return this.lines.find((l) => l.id === id)?.qty || 0; },
+    short(p, extra = 1) { return p.track && !this.allowNegative && this.inCart(p.id) + extra > p.stock; },
+    add(p) {
+      this.notice = '';
+      if (this.short(p)) { this.notice = `No hay más existencia de «${p.name}» (quedan ${p.stock}).`; return; }
+      const l = this.lines.find((x) => x.id === p.id);
+      if (l) l.qty++; else this.lines.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+    },
+    setQty(l, v) {
+      const p = this.products.find((x) => x.id === l.id);
+      let n = Math.max(0, parseInt(v, 10) || 0);
+      if (p && p.track && !this.allowNegative && n > p.stock) { n = p.stock; this.notice = `Solo hay ${p.stock} de «${p.name}».`; }
+      l.qty = n;
+      if (n === 0) this.lines = this.lines.filter((x) => x !== l);
+    },
+    scan() {
+      const code = this.q.trim().toLowerCase();
+      if (!code) return;
+      const p = this.products.find((x) => (x.barcode || '').toLowerCase() === code || x.sku.toLowerCase() === code);
+      if (p) { this.add(p); this.q = ''; return; }
+      const r = this.results;
+      if (r.length === 1) { this.add(r[0]); this.q = ''; }
+    },
+    fmt(v) { return mxn.format(Number(v) || 0); },
+  }));
+  // Compras y traspasos: elegir productos con cantidad (y costo en compras).
+  window.Alpine.data('itemPicker', (cfg) => ({
+    products: cfg.products, withCost: !!cfg.withCost, q: '', lines: [],
+    get results() {
+      const q = this.q.trim().toLowerCase();
+      const used = this.lines.map((l) => l.id);
+      return this.products.filter((p) => !used.includes(p.id) && (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase() === q || (p.barcode || '').toLowerCase() === q)).slice(0, 12);
+    },
+    add(p) { this.lines.push({ id: p.id, name: p.name, sku: p.sku, stock: p.stock, qty: 1, cost: p.cost }); this.q = ''; },
+    scan() {
+      const code = this.q.trim().toLowerCase();
+      const p = this.products.find((x) => (x.barcode || '').toLowerCase() === code || x.sku.toLowerCase() === code);
+      if (p) { const l = this.lines.find((x) => x.id === p.id); if (l) { l.qty++; this.q = ''; } else this.add(p); return; }
+      if (this.results.length === 1) this.add(this.results[0]);
+    },
+    remove(l) { this.lines = this.lines.filter((x) => x !== l); },
+    get total() { return this.lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0); },
+    fmt(v) { return mxn.format(Number(v) || 0); },
+  }));
+
   window.Alpine.data('layout', () => ({
     mobileOpen: false,
     collapsed: (() => { try { return localStorage.getItem('gc.sidebar') === '1'; } catch (e) { return false; } })(),
@@ -282,6 +341,10 @@ document.addEventListener('DOMContentLoaded', () => {
     f.dataset.submitting = '1';
     f.querySelectorAll('button[type=submit]').forEach((b) => { b.classList.add('is-loading'); b.setAttribute('aria-busy', 'true'); });
   });
+
+  // Ticket: imprime al abrir y los botones [data-print] vuelven a imprimir.
+  document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
+  if (document.body.hasAttribute('data-autoprint')) setTimeout(() => window.print(), 300);
 
   // Selector de sucursal: envía al cambiar.
   document.querySelectorAll('form[data-autosubmit] select').forEach((s) => s.addEventListener('change', () => s.form.submit()));

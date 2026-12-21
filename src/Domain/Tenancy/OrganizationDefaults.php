@@ -19,7 +19,7 @@ final class OrganizationDefaults
             $this->db->query('INSERT IGNORE INTO payment_methods (organization_id, name, kind, requires_reference, sort_order) VALUES (?, ?, ?, ?, ?)',
                 [$orgId, $name, $kind, $ref, $i]);
         }
-        foreach (['Renta', 'Servicios (luz, agua, internet)', 'Nómina', 'Mantenimiento', 'Equipo', 'Limpieza', 'Publicidad', 'Otros'] as $c) {
+        foreach (['Renta', 'Servicios (luz, agua, internet)', 'Nómina', 'Mantenimiento', 'Equipo', 'Limpieza', 'Publicidad', 'Compra de mercancía', 'Otros'] as $c) {
             $this->db->query('INSERT IGNORE INTO expense_categories (organization_id, name) VALUES (?, ?)', [$orgId, $c]);
         }
         foreach ($this->db->all('SELECT id FROM branches WHERE organization_id = ? AND deleted_at IS NULL', [$orgId]) as $b) {

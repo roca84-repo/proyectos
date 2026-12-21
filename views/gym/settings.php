@@ -30,6 +30,8 @@ $edit = can('settings.update');
         <span>Mostrar el QR de acceso en el portal del socio<span class="help block">Desactivado: los socios registran su entrada escaneando la pantalla de registro o en recepción, y el portal no muestra el QR.</span></span></label>
       <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="require_mfa" value="1" class="checkbox mt-0.5" <?= !empty((json_decode((string) $org['settings'], true) ?: [])['require_mfa']) ? 'checked' : '' ?>>
         <span>Exigir verificación en dos pasos a los roles marcados (propietario y gerentes por defecto)<span class="help block">Si está desactivada, cada usuario decide si la activa en «Mi cuenta». Recomendada para quien maneja caja y pagos.</span></span></label>
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="allow_negative_stock" value="1" class="checkbox mt-0.5" <?= App\Domain\Inventory\InventoryService::allowNegative($org) ? 'checked' : '' ?>>
+        <span>Permitir vender productos sin existencia<span class="help block">Desactivado (recomendado): el punto de venta no deja vender más piezas de las que hay. Activado: la existencia puede quedar en negativo hasta registrar la compra.</span></span></label>
       <div><span class="label">Moneda</span><p class="py-2 text-sm"><?= e($org['currency']) ?> <span class="text-slate-500">(la define el administrador del servicio)</span></p></div>
     </fieldset>
     <?php if ($edit): ?><button class="btn btn-primary" type="submit">Guardar cambios</button><?php endif ?>

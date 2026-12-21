@@ -166,6 +166,34 @@ return function (Router $r): void {
             $r->post('/expenses/{id}/cancel', [Gym\ExpenseController::class, 'cancel'], ['can:expenses.cancel']);
             $r->get('/expenses/{id}/receipt', [Gym\ExpenseController::class, 'receipt'], ['can:expenses.view']);
 
+            // Punto de venta e inventario (Fase 5)
+            $r->get('/pos', [Gym\PosController::class, 'index'], ['can:pos.create']);
+            $r->post('/pos', [Gym\PosController::class, 'store'], ['can:pos.create']);
+            $r->get('/pos/lookup', [Gym\PosController::class, 'lookup'], ['can:pos.create']);
+            $r->get('/pos/sales', [Gym\PosController::class, 'sales'], ['can:pos.view']);
+            $r->get('/pos/sales/{id}', [Gym\PosController::class, 'show'], ['can:pos.view']);
+            $r->get('/pos/sales/{id}/ticket', [Gym\PosController::class, 'ticket'], ['can:pos.view']);
+            $r->post('/pos/sales/{id}/return', [Gym\PosController::class, 'refund'], ['can:pos.cancel']);
+            $r->get('/products', [Gym\ProductController::class, 'index'], ['can:inventory.view']);
+            $r->get('/products/create', [Gym\ProductController::class, 'create'], ['can:inventory.create']);
+            $r->post('/products', [Gym\ProductController::class, 'store'], ['can:inventory.create']);
+            $r->post('/products/categories', [Gym\ProductController::class, 'category'], ['can:inventory.update']);
+            $r->get('/products/{id}', [Gym\ProductController::class, 'show'], ['can:inventory.view']);
+            $r->get('/products/{id}/edit', [Gym\ProductController::class, 'edit'], ['can:inventory.update']);
+            $r->post('/products/{id}', [Gym\ProductController::class, 'update'], ['can:inventory.update']);
+            $r->post('/products/{id}/movement', [Gym\ProductController::class, 'movement'], ['can:inventory.create']);
+            $r->post('/products/{id}/branch-min', [Gym\ProductController::class, 'branchMin'], ['can:inventory.update']);
+            $r->get('/inventory', [Gym\InventoryController::class, 'index'], ['can:inventory.view']);
+            $r->get('/inventory/purchases/create', [Gym\InventoryController::class, 'purchaseForm'], ['can:inventory.create']);
+            $r->post('/inventory/purchases', [Gym\InventoryController::class, 'purchase'], ['can:inventory.create']);
+            $r->get('/inventory/purchases/{id}', [Gym\InventoryController::class, 'purchaseShow'], ['can:inventory.view']);
+            $r->get('/inventory/transfers/create', [Gym\InventoryController::class, 'transferForm'], ['can:inventory.create']);
+            $r->post('/inventory/transfers', [Gym\InventoryController::class, 'transfer'], ['can:inventory.create']);
+            $r->post('/inventory/counts', [Gym\InventoryController::class, 'openCount'], ['can:inventory.create']);
+            $r->get('/inventory/counts/{id}', [Gym\InventoryController::class, 'count'], ['can:inventory.view']);
+            $r->post('/inventory/counts/{id}', [Gym\InventoryController::class, 'saveCount'], ['can:inventory.create']);
+            $r->post('/inventory/counts/{id}/cancel', [Gym\InventoryController::class, 'cancelCount'], ['can:inventory.create']);
+
             $r->get('/reports', [Gym\ReportController::class, 'index'], ['can:reports.view']);
             $r->get('/reports/view', [Gym\ReportController::class, 'show'], ['can:reports.view']);
             $r->get('/reports/export', [Gym\ReportController::class, 'export'], ['can:reports.export']);

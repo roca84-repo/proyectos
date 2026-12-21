@@ -83,14 +83,15 @@ final class CashService
     }
 
     /** Movimiento de caja (los cobros y egresos llegan aquí desde sus servicios). */
-    public function record(int $sessionId, string $type, string $kind, float $amount, string $description, ?int $paymentId = null, ?int $expenseId = null): void
+    public function record(int $sessionId, string $type, string $kind, float $amount, string $description, ?int $paymentId = null, ?int $expenseId = null,
+        ?int $saleId = null, ?int $saleReturnId = null): void
     {
         $s = $this->t->one('SELECT status FROM cash_sessions WHERE id = :id AND organization_id = :org', ['id' => $sessionId]) ?? throw new HttpException(404);
         if ($s['status'] !== 'open') {
             throw new \DomainException('El corte ya está cerrado; no admite movimientos.');
         }
         $this->t->insert('cash_movements', ['cash_session_id' => $sessionId, 'type' => $type, 'method_kind' => $kind, 'amount' => round($amount, 2),
-            'description' => mb_substr($description, 0, 255), 'payment_id' => $paymentId, 'expense_id' => $expenseId,
+            'description' => mb_substr($description, 0, 255), 'payment_id' => $paymentId, 'expense_id' => $expenseId, 'sale_id' => $saleId, 'sale_return_id' => $saleReturnId,
             'created_by' => auth()->id(), 'created_at' => Database::now()]);
     }
 

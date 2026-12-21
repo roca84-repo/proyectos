@@ -80,8 +80,32 @@ final class DashboardController extends GymController
             'kpi' => $this->service(\App\Domain\Reports\ReportService::class)->dashboard($r->input('all') ? null : tenant()->branchId()),
             'cls' => can('classes.view') ? $this->service(\App\Domain\Reports\ReportService::class)->classesToday($r->input('all') ? null : tenant()->branchId()) : null,
             'att' => can('access.view') ? $this->service(\App\Domain\Reports\ReportService::class)->attendanceDashboard($r->input('all') ? null : tenant()->branchId()) : null,
+            'shop' => $this->shopKpi($r->input('all') ? null : tenant()->branchId()),
             'allBranches' => (bool) $r->input('all'),
         ]);
+    }
+
+    /** Ventas de mostrador de hoy y productos bajo su mínimo (solo si la empresa ya tiene productos). */
+    private function shopKpi(?int $branch): ?array
+    {
+        if ((!can('pos.view') && !can('inventory.view')) || !$this->t()->value('SELECT 1 FROM products WHERE organization_id = :org LIMIT 1')) {
+            return null;
+        }
+        $tz = new \DateTimeZone(tenant()->organization()['timezone'] ?? 'America/Mexico_City');
+        $start = (new \DateTimeImmutable(today_local() . ' 00:00:00', $tz))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $p = ['s' => $start];
+        $w = '';
+        if ($branch) {
+            $w = ' AND branch_id = :b';
+            $p['b'] = $branch;
+        }
+        $sales = $this->t()->one("SELECT COUNT(*) n, COALESCE(SUM(total - refunded), 0) amount FROM sales WHERE organization_id = :org AND created_at >= :s$w", $p);
+        $inv = $this->service(\App\Domain\Inventory\InventoryService::class);
+        $low = 0;
+        foreach ($branch ? [$branch] : tenant()->allowedBranchIds() as $b) {
+            $low += $inv->lowStockCount((int) $b);
+        }
+        return ['sales' => (int) $sales['n'], 'amount' => (float) $sales['amount'], 'low' => $low];
     }
 
     public function switchBranch(Request $r): Response
@@ -359,13 +383,15 @@ final class SettingsController extends GymController
             'postal_code' => 'nullable|postal', 'timezone' => 'required|in:' . implode(',', \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, 'MX')),
             'business_type' => 'required|in:gym,studio,crossfit', 'duplicate_rules' => 'nullable|array',
             'duplicate_entry_minutes' => 'nullable|int|min:0|max:240', 'require_mfa' => 'nullable|in:1', 'member_qr' => 'nullable|in:1',
+            'allow_negative_stock' => 'nullable|in:1',
         ]);
         $settings = json_decode((string) (db()->value('SELECT settings FROM organizations WHERE id = ?', [tenant()->id()]) ?? '{}'), true) ?: [];
         $settings['duplicate_rules'] = array_values(array_intersect($d['duplicate_rules'], ['phone', 'email', 'name_birth']));
         $settings['duplicate_entry_minutes'] = $d['duplicate_entry_minutes'] ?? 10;
         $settings['require_mfa'] = !empty($d['require_mfa']);
         $settings['member_qr'] = !empty($d['member_qr']);
-        unset($d['duplicate_rules'], $d['duplicate_entry_minutes'], $d['require_mfa'], $d['member_qr']);
+        $settings['pos'] = ['allow_negative_stock' => !empty($d['allow_negative_stock'])] + ($settings['pos'] ?? []);
+        unset($d['duplicate_rules'], $d['duplicate_entry_minutes'], $d['require_mfa'], $d['member_qr'], $d['allow_negative_stock']);
         $d['settings'] = json_encode($settings);
         $this->service(OrganizationService::class)->update(tenant()->id(), $d);
         flash('success', 'Datos de la empresa actualizados.');
