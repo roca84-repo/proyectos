@@ -22,7 +22,7 @@ final class SocikoMemberships
     ];
 
     /** Nombres que cambiaron en Sociko después de importar a los socios. */
-    private const ALIASES = ['emili lopez ramirez' => 'emili ramirez'];
+    private const ALIASES = ['emili lopez ramirez' => 'emili ramirez', 'devani' => 'devani sin apellido', 'emiliano' => 'emiliano sin apellido'];
 
     public function __construct(private Database $db, private \Closure $out)
     {
