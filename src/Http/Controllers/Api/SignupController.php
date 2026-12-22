@@ -89,6 +89,30 @@ final class SignupController extends Controller
         ]);
     }
 
+    /** Versión de la imagen para compartir: cambia si cambian el nombre o el logotipo (WhatsApp la guarda en caché). */
+    public static function ogVersion(array $org): string
+    {
+        $logo = $org['logo_path'] ? app()->basePath . '/storage/app/private/' . $org['logo_path'] : null;
+        return substr(md5($org['name'] . '|' . ($logo && is_file($logo) ? filemtime($logo) : 0) . '|og2'), 0, 10);
+    }
+
+    /** Imagen Open Graph del pre-registro (1200×630) con el logotipo del gimnasio. */
+    public function og(Request $r, string $key): Response
+    {
+        $org = $this->org($key);
+        $ver = self::ogVersion($org);
+        $cache = app()->basePath . '/storage/cache/og-signup-' . (int) $org['id'] . '-' . $ver . '.png';
+        if (!is_file($cache)) {
+            foreach (glob(app()->basePath . '/storage/cache/og-signup-' . (int) $org['id'] . '-*.png') ?: [] as $old) {
+                @unlink($old);
+            }
+            $logo = $org['logo_path'] ? app()->basePath . '/storage/app/private/' . $org['logo_path'] : null;
+            @file_put_contents($cache, \App\Support\OgImage::render($logo, ['title' => $org['name'], 'badge' => 'Registro en línea',
+                'lines' => ['Date de alta desde tu celular.', 'Toma foto a tu INE y listo.']]));
+        }
+        return new Response((string) file_get_contents($cache), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
     public function thanks(Request $r, string $key): Response
     {
         return $this->page('signup/thanks', ['org' => $this->org($key), 'key' => $key]);

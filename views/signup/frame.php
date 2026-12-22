@@ -9,6 +9,27 @@ $org = $org ?? null;
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f2557">
 <title><?= e($title ?? 'Registro') ?><?= $org ? ' · ' . e($org['name']) : '' ?></title>
+<?php if ($org && !empty($key)):
+  $ogTitle = 'Regístrate en ' . $org['name'];
+  $ogDesc = 'Date de alta como socio de ' . $org['name'] . ' desde tu celular. Toma una foto de tu INE y llenamos tus datos; en recepción confirmamos tu alta.';
+  $ogImg = url('/alta/' . $key . '/og.png?v=' . App\Http\Controllers\Api\SignupController::ogVersion($org)); ?>
+<meta name="description" content="<?= e($ogDesc) ?>">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="<?= e($org['name']) ?>">
+<meta property="og:locale" content="es_MX">
+<meta property="og:title" content="<?= e($ogTitle) ?>">
+<meta property="og:description" content="<?= e($ogDesc) ?>">
+<meta property="og:url" content="<?= e(url('/alta/' . $key)) ?>">
+<meta property="og:image" content="<?= e($ogImg) ?>">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="<?= e($org['name']) ?> · Registro en línea">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= e($ogTitle) ?>">
+<meta name="twitter:description" content="<?= e($ogDesc) ?>">
+<meta name="twitter:image" content="<?= e($ogImg) ?>">
+<?php endif ?>
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
 <script defer src="<?= asset('app.js') ?>"></script>
 <script defer src="<?= asset('vendor/alpine.min.js') ?>"></script>

@@ -895,6 +895,9 @@ final class SignupTest extends Phase5Case
             'phone' => '9931231111', 'privacy' => '1', 'id_doc_type' => 'ine', 'curp' => 'peda900315mtcrgr08',
             'ocr_fields' => json_encode(['first_name' => 'Ariadna', 'last_name' => 'Perez Dagdug', 'birth_date' => '1990-03-15', 'curp' => 'PEDA900315MTCRGR08'])];
         $page = $pub->get("/alta/$key");
+        $this->assertTrue(str_contains($page->body, 'property="og:image"') && str_contains($page->body, "/alta/$key/og.png?v="), 'Etiquetas Open Graph');
+        $og = $pub->get("/alta/$key/og.png");
+        $this->assertSame([200, 'image/png', [1200, 630]], [$og->status, $og->headers['Content-Type'] ?? '', array_slice(getimagesizefromstring($og->body) ?: [0, 0], 0, 2)], 'Imagen para compartir 1200×630');
         $this->assertTrue(str_contains($page->body, 'Tu identificación') && str_contains((string) ($page->headers['Content-Security-Policy'] ?? ''), 'worker-src'), 'Formulario con identificación y lector');
         $bad = tempnam(sys_get_temp_dir(), 'txt');
         file_put_contents($bad, 'no soy imagen');

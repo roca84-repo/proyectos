@@ -45,6 +45,7 @@ return function (Router $r): void {
     $r->post('/alta/{key}', [Api\SignupController::class, 'store']);
     $r->get('/alta/{key}/gracias', [Api\SignupController::class, 'thanks']);
     $r->get('/alta/{key}/logo', [Api\SignupController::class, 'logo']);
+    $r->get('/alta/{key}/og.png', [Api\SignupController::class, 'og']);
     $r->get('/pagar/{token}', [Api\PayController::class, 'show']);
     $r->post('/pagar/{token}', [Api\PayController::class, 'choose']);
     $r->get('/pagar/{token}/resultado', [Api\PayController::class, 'result']);
