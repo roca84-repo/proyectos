@@ -54,7 +54,8 @@ final class MemberService
         $total = (int) $this->t->value("SELECT COUNT(*) FROM members m WHERE $sqlWhere", $p);
         $rows = $this->t->all(
             "SELECT m.*, b.name AS branch_name,
-               (SELECT MAX(x.ends_on) FROM member_memberships x WHERE x.member_id = m.id AND x.status IN ('active','frozen')) AS ends_on,
+               (SELECT MAX(x.ends_on) FROM member_memberships x WHERE x.member_id = m.id AND x.status IN ('active','frozen','expired')) AS ends_on,
+               EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'frozen') AS frozen,
                (SELECT COALESCE(SUM(r.balance), 0) FROM receivables r WHERE r.member_id = m.id AND r.status IN ('pending','partial')) AS balance
              FROM members m JOIN branches b ON b.id = m.branch_id
              WHERE $sqlWhere ORDER BY m.last_name, m.first_name LIMIT " . (int) $per . ' OFFSET ' . (int) (($page - 1) * $per), $p);

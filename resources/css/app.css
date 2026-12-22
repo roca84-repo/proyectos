@@ -79,6 +79,17 @@
   .table th { @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
   .table td { @apply px-4 py-3 align-middle; }
   .table tbody tr { @apply border-t border-slate-100 hover:bg-slate-50/60; }
+  /* Semáforo de vigencia: todo el renglón sombreado y un borde de color a la izquierda. */
+  .table tbody tr.sem-ok { @apply bg-emerald-50 hover:bg-emerald-100/70; }
+  .table tbody tr.sem-warn { @apply bg-amber-50 hover:bg-amber-100/70; }
+  .table tbody tr.sem-bad { @apply bg-red-50 hover:bg-red-100/70; }
+  .table tbody tr.sem-off { @apply bg-slate-50 hover:bg-slate-100; }
+  .table tbody tr.sem-ok td:first-child { @apply border-l-4 border-emerald-500; }
+  .table tbody tr.sem-warn td:first-child { @apply border-l-4 border-amber-500; }
+  .table tbody tr.sem-bad td:first-child { @apply border-l-4 border-red-500; }
+  .table tbody tr.sem-off td:first-child { @apply border-l-4 border-slate-300; }
+  .sem-dot { @apply inline-block h-2.5 w-2.5 shrink-0 rounded-full; }
+  .sem-pill { @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide; }
 
   .dropdown { @apply absolute right-0 mt-2 overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-slate-200; }
   .dropdown-item { @apply block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50; }
