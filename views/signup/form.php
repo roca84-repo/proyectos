@@ -48,7 +48,7 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
           <span class="absolute -bottom-1 -left-1 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
           <span class="absolute -bottom-1 -right-1 h-8 w-8 rounded-br-2xl border-b-4 border-r-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
           <div class="absolute inset-x-0 -bottom-2 h-1.5 translate-y-full overflow-hidden rounded bg-white/20" x-show="cam.status === 'hold'">
-            <div class="h-full bg-emerald-400 transition-all" :style="'width:' + Math.min(100, cam.steady * 20) + '%'"></div></div>
+            <div class="h-full bg-emerald-400 transition-all" :style="'width:' + Math.min(100, cam.steady / 6 * 100) + '%'"></div></div>
         </div>
       </div>
       <div class="absolute inset-x-0 top-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white">

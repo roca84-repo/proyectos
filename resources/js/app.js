@@ -83,8 +83,16 @@ document.addEventListener('alpine:init', () => {
     camLoop() {
       const v = this.$refs.camVideo; const guide = this.$refs.camGuide;
       const work = document.createElement('canvas');
-      const NEED = 5; // lecturas seguidas (≈ 0.6 s) nítidas y sin movimiento
-      let prev = null; let best = 0; const t0 = Date.now();
+      // Tolerante al pulso: los puntos suben con cada cuadro bueno y bajan poco con uno malo (no se reinician).
+      // Se dispara al juntar GOAL puntos, con el cuadro más nítido de los últimos instantes.
+      const GOAL = 6;
+      let prev = null; let score = 0; let calm = 0; const t0 = Date.now();
+      const recent = []; // nitidez de los últimos ~2 s
+      let shownMsg = ''; let pending = ''; let pendingN = 0;
+      const say = (m) => { // evita que el mensaje parpadee: cambia solo si se repite 3 veces
+        if (m === shownMsg) { pendingN = 0; return; }
+        if (m === pending) { if (++pendingN >= 3) { shownMsg = m; this.cam.msg = m; pendingN = 0; } } else { pending = m; pendingN = 1; }
+      };
       const tick = () => {
         if (!this.cam.open) return;
         if (v.readyState >= 2 && v.videoWidth) {
@@ -92,19 +100,25 @@ document.addEventListener('alpine:init', () => {
           const m = measure(v, r, work);
           const mo = motion(prev && prev.gray, m.gray);
           prev = m;
-          best = Math.max(best * 0.99, m.sharp);
+          recent.push(m.sharp); if (recent.length > 16) recent.shift();
+          const peak = Math.max(...recent);
+          calm = mo < 18 ? calm + 1 : 0;
           let ok = false;
-          if (m.bright < 45) { this.cam.msg = 'Necesitamos más luz'; }
-          else if (m.bright > 235) { this.cam.msg = 'Hay mucho reflejo; inclina un poco la credencial'; }
-          else if (mo > 6) { this.cam.msg = 'Mantén quieto el celular'; }
-          else if (m.sharp < 40 || m.sharp < best * 0.8 || Date.now() - t0 < 900) { this.cam.msg = 'Enfocando…'; }
-          else { ok = true; this.cam.msg = 'Mantén así…'; }
-          this.cam.steady = ok ? this.cam.steady + 1 : 0;
-          this.cam.status = ok ? 'hold' : 'aim';
-          if (this.cam.steady >= NEED) { this.snap(); return; }
+          if (m.bright < 40) say('Necesitamos más luz');
+          else if (m.bright > 238) say('Hay mucho reflejo; inclina un poco la credencial');
+          else if (mo >= 30) say('Mantén el celular un poco más quieto');
+          else if (m.sharp < 25 || Date.now() - t0 < 700) say('Enfocando…');
+          else if (m.sharp >= peak * 0.7 && calm >= 2) { ok = true; say('¡Bien! Mantén así…'); }
+          else say('Enfocando…');
+          score = ok ? score + 1 : Math.max(0, score - 0.5);
+          this.cam.steady = score;
+          this.cam.status = score > 0 ? 'hold' : 'aim';
+          // Dispara con un cuadro casi tan nítido como el mejor reciente.
+          if (score >= GOAL && m.sharp >= peak * 0.85) { this.snap(); return; }
         }
-        this._camTimer = setTimeout(tick, 120);
+        this._camTimer = setTimeout(tick, 110);
       };
+      this.cam.msg = 'Coloca el frente de tu credencial dentro del marco';
       tick();
     },
     async snap() {
