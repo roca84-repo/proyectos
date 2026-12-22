@@ -59,17 +59,6 @@ document.addEventListener('alpine:init', () => {
     async openCamera() {
       this.cam = { open: true, status: 'start', msg: 'Abriendo la cámara…', steady: 0, flash: false, portrait: false };
       document.documentElement.classList.add('overflow-hidden');
-      // Foto en horizontal: pantalla completa y giro a horizontal donde el navegador lo permite (Android).
-      // Donde no (iPhone), se pide girar el celular.
-      this._onRot = () => { this.cam.portrait = window.matchMedia('(orientation: portrait)').matches; };
-      this._onRot();
-      window.addEventListener('resize', this._onRot);
-      try {
-        const box = this.$refs.camBox;
-        if (box.requestFullscreen && !document.fullscreenElement) await box.requestFullscreen({ navigationUI: 'hide' });
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
-      } catch (_) { /* sin pantalla completa o sin bloqueo de giro */ }
-      this._onRot();
       try {
         this._stream = await openStream();
         const v = this.$refs.camVideo;
@@ -90,9 +79,6 @@ document.addEventListener('alpine:init', () => {
       this._stream = null;
       this.cam.open = false;
       document.documentElement.classList.remove('overflow-hidden');
-      window.removeEventListener('resize', this._onRot);
-      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) { /* nada */ }
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     },
     camLoop() {
       const v = this.$refs.camVideo; const guide = this.$refs.camGuide;

@@ -51,11 +51,6 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
             <div class="h-full bg-emerald-400 transition-all" :style="'width:' + Math.min(100, cam.steady / 6 * 100) + '%'"></div></div>
         </div>
       </div>
-      <div x-show="cam.portrait" class="absolute inset-x-0 top-1/2 mt-[calc(min(86vw,calc(70dvh*1.585))/3.17+1.5rem)] flex justify-center px-6">
-        <p class="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm font-semibold text-white">
-          <svg class="h-6 w-6 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-          Gira tu celular para tomar la foto en horizontal</p>
-      </div>
       <div class="absolute inset-x-0 top-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white landscape:p-2 landscape:pr-28">
         <p class="text-base font-semibold" x-text="cam.msg" aria-live="polite"></p>
         <p class="mt-1 text-xs text-white/70">Frente de la credencial, sin reflejos, que llene el marco.</p>
