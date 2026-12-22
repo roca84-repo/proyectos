@@ -2,7 +2,7 @@
 // sistema) y saca los datos que se puedan. Nada sale del teléfono hasta que la persona envía el formulario.
 
 const MONTHS = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DIC: 12 };
-const STOP = new Set(['NOMBRE', 'FECHA', 'DE', 'NACIMIENTO', 'SEXO', 'H', 'M', 'DOMICILIO', 'CLAVE', 'ELECTOR', 'CURP', 'VIGENCIA',
+const STOP = new Set(['NOMBRE', 'FECHA', 'NACIMIENTO', 'SEXO', 'H', 'M', 'DOMICILIO', 'CLAVE', 'ELECTOR', 'CURP', 'VIGENCIA',
   'REGISTRO', 'ANO', 'AÑO', 'EMISION', 'EMISIÓN', 'SECCION', 'SECCIÓN', 'ESTADO', 'MUNICIPIO', 'LOCALIDAD', 'MEXICO', 'MÉXICO']);
 const INSTITUTION = /(INSTITUTO|NACIONAL|ELECTORAL|CREDENCIAL|VOTAR|UNIVERSIDAD|ESCUELA|COLEGIO|TECNOL|PREPARATORIA|BACHILLERES|SECUNDARIA|FACULTAD|ALUMNO|ESTUDIANTE|MATR[IÍ]CULA|CARRERA|SEMESTRE|GRUPO|CICLO|ESCOLAR|VIGENCIA|FIRMA|CETIS|CBTIS|CONALEP|PLANTEL)/;
 
@@ -92,17 +92,70 @@ function findDate(text, nearLabel) {
   return found[0].iso;
 }
 
-const nameWords = (line) => clean(line).replace(/[^A-ZÑÁÉÍÓÚÜ\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
-const NAME_LABEL = /^\W*(N[O0]M[B8E]R[E3]|NOMBRE|N[O0]MBRE)\b/;
+const PART = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MC', 'VAN', 'VON', 'DA', 'DI']);
+/** Palabras de nombre: sin etiquetas, y sin partículas sueltas al final («HERNANDEZ DE» de «FECHA DE NACIMIENTO»). */
+const nameWords = (line) => {
+  const w = clean(line).replace(/[^A-ZÑÁÉÍÓÚÜ\s]/g, ' ').split(/\s+/).filter((x) => (x.length > 1 || x === 'Y') && !STOP.has(x));
+  while (w.length && PART.has(w[w.length - 1])) w.pop();
+  return w.every((x) => PART.has(x)) ? [] : w;
+};
+const NAME_LABEL = /^\W*N\s?[O0Q]\s?[MN]\s?[B8E]\s?R\s?[E3F]\b/;
 const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-/** Nombre a partir de las iniciales de la CURP: apellido paterno, materno y nombre en renglones seguidos. */
+const PARTICLES = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MC', 'MAC', 'VAN', 'VON', 'DA', 'DI', 'SAN', 'SANTA']);
+const firstVowel = (w) => (strip(w).slice(1).match(/[AEIOU]/) || [''])[0];
+
+/**
+ * Nombre a partir de las iniciales de la CURP (paterno: inicial y primera vocal interna; materno: inicial;
+ * nombre: inicial). Busca por palabras y no por renglones, así que tolera basura del fondo entre renglones
+ * y renglones que el lector junta o separa.
+ */
 function nameFromCurp(lines, curp) {
-  const rows = lines.map((l) => (INSTITUTION.test(l) ? [] : nameWords(l))).map((w) => w.join(' '));
-  for (let i = 0; i + 2 < rows.length; i++) {
-    const [p, m, n] = [rows[i], rows[i + 1], rows[i + 2]];
-    if (!p || !m || !n || p.includes(' ') && p.split(' ').length > 3) continue;
-    if (strip(p)[0] === curp[0] && strip(m)[0] === curp[2] && strip(n)[0] === curp[3]) return { last: `${p} ${m}`, first: n, end: i + 2 };
+  const toks = [];
+  lines.forEach((l, li) => {
+    if (INSTITUTION.test(l)) return;
+    let pend = [];
+    for (const w of clean(l).replace(/[^A-ZÑÁÉÍÓÚÜ\s]/g, ' ').split(/\s+/)) {
+      if (w.length < 2 && w !== 'Y') continue;
+      if (PARTICLES.has(w)) { pend.push(w); continue; }
+      if (STOP.has(w) || w.length < 2) { pend = []; continue; }
+      toks.push({ w, full: [...pend, w].join(' '), line: li });
+      pend = [];
+    }
+  });
+  let best = null;
+  for (let i = 0; i < toks.length; i++) {
+    const p = toks[i];
+    if (strip(p.w)[0] !== curp[0]) continue;
+    const vowelOk = curp[1] === 'X' || firstVowel(p.w) === curp[1];
+    for (let j = i + 1; j <= i + 4 && j < toks.length; j++) {
+      if (strip(toks[j].w)[0] !== curp[2]) continue;
+      for (let k = j + 1; k <= j + 4 && k < toks.length; k++) {
+        // Con MARÍA o JOSÉ como primer nombre, la CURP usa la inicial del segundo.
+        const skipFirst = /^(MARIA|MA|JOSE|J)$/.test(strip(toks[k].w)) && toks[k + 1] && toks[k + 1].line === toks[k].line;
+        if (strip(toks[k].w)[0] !== curp[3] && !(skipFirst && strip(toks[k + 1].w)[0] === curp[3])) continue;
+        const score = (vowelOk ? 0 : 5) + (j - i - 1) + (k - j - 1) + (toks[k].line - p.line > 4 ? 3 : 0);
+        if (!best || score < best.score) best = { score, i, j, k };
+      }
+    }
+  }
+  if (!best || best.score >= 8) return null;
+  const k = toks[best.k];
+  // Nombres compuestos: las palabras que siguen en el mismo renglón del nombre.
+  const first = [k.full];
+  if (!/\d/.test(lines[k.line].replace(/\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}/g, ''))) {
+    for (let x = best.k + 1; x < toks.length && toks[x].line === k.line && first.length < 3; x++) first.push(toks[x].full);
+  }
+  return { last: `${toks[best.i].full} ${toks[best.j].full}`, first: first.join(' '), end: k.line };
+}
+
+/** Sin etiqueta ni CURP: la primera racha de 3 renglones cortos solo con letras (paterno, materno, nombre). */
+function nameFromRun(lines) {
+  const ok = (l) => !INSTITUTION.test(l) && !/\d/.test(l) && /^[A-ZÑÁÉÍÓÚÜ\s.]+$/.test(l) && nameWords(l).length >= 1 && nameWords(l).length <= 3;
+  for (let i = 0; i + 2 < lines.length; i++) {
+    if (ok(lines[i]) && ok(lines[i + 1]) && ok(lines[i + 2])) {
+      return { last: `${nameWords(lines[i]).join(' ')} ${nameWords(lines[i + 1]).join(' ')}`, first: nameWords(lines[i + 2]).join(' '), end: i + 2 };
+    }
   }
   return null;
 }
@@ -126,10 +179,13 @@ export function parseId(text, type) {
   if (iName >= 0) {
     const sameLine = nameWords(lines[iName].replace(NAME_LABEL, ''));
     if (sameLine.length) nameLines.push(sameLine.join(' '));
-    for (let i = iName + 1; i < lines.length && nameLines.length < 4; i++) {
+    for (let i = iName + 1; i < lines.length && nameLines.length < (type === 'ine' ? 3 : 4); i++) {
       if (/D[O0]MICILI|CLAVE|CURP|MATR[IÍ]CULA|CARRERA|VIGENCIA|SECCI/.test(lines[i])) break;
+      // Un nombre no lleva números; una fecha en el mismo renglón sí se permite (INE reciente).
+      if (/\d/.test(lines[i].replace(/\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}/g, ''))) break;
       const w = nameWords(lines[i]);
-      if (w.length && !INSTITUTION.test(lines[i])) { nameLines.push(w.join(' ')); nameEnd = i; }
+      // Renglones de puras sílabas sueltas (basura del fondo) no cuentan.
+      if (w.length && !INSTITUTION.test(lines[i]) && w.some((x) => x.length >= 3)) { nameLines.push(w.join(' ')); nameEnd = i; }
     }
   } else if (type !== 'ine') {
     // Credenciales sin etiqueta: el renglón más largo con 2 a 5 palabras y sin nombre de institución.
@@ -159,9 +215,15 @@ export function parseId(text, type) {
     const byInitials = nameFromCurp(lines, initials);
     if (byInitials) { out.last_name = title(byInitials.last); out.first_name = title(byInitials.first); nameEnd = byInitials.end; }
   }
+  if (!out.last_name && type === 'ine') {
+    const run = nameFromRun(lines);
+    if (run) { out.last_name = title(run.last); out.first_name = title(run.first); nameEnd = run.end; }
+  }
   // La CURP confirma (o corrige) el nombre con sus iniciales.
   if (curp) {
-    const ok = out.last_name && out.first_name && strip(out.last_name)[0] === curp[0] && strip(out.first_name)[0] === curp[3];
+    const fn = strip(out.first_name || '').split(' ');
+    const ok = out.last_name && out.first_name && strip(out.last_name)[0] === curp[0]
+      && (fn[0][0] === curp[3] || (/^(MARIA|MA|JOSE|J)$/i.test(fn[0]) && fn[1] && fn[1][0].toUpperCase() === curp[3]));
     if (!ok) {
       const byCurp = nameFromCurp(lines, curp);
       if (byCurp) { out.last_name = byCurp.last; out.first_name = byCurp.first; nameEnd = byCurp.end; }

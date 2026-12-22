@@ -38,10 +38,10 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
     </div>
 
     <!-- Cámara a pantalla completa con marco de credencial y disparo automático -->
-    <div x-show="cam.open" x-cloak class="fixed inset-0 z-50 bg-black" role="dialog" aria-modal="true" aria-label="Foto de tu credencial">
+    <div x-ref="camBox" x-show="cam.open" x-cloak class="fixed inset-0 z-50 bg-black" role="dialog" aria-modal="true" aria-label="Foto de tu credencial">
       <video x-ref="camVideo" class="absolute inset-0 h-full w-full object-cover" playsinline muted autoplay></video>
-      <div class="absolute inset-0 grid place-items-center px-[7%]">
-        <div x-ref="camGuide" class="relative aspect-[856/540] w-full max-w-xl rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] transition-colors"
+      <div class="absolute inset-0 grid place-items-center px-[7%] landscape:pr-28">
+        <div x-ref="camGuide" class="relative aspect-[856/540] w-[min(100%,calc(62dvh*1.585))] rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] transition-colors"
              :class="cam.status === 'hold' || cam.status === 'shot' ? 'ring-4 ring-emerald-400' : 'ring-2 ring-white/80'">
           <span class="absolute -left-1 -top-1 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
           <span class="absolute -right-1 -top-1 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
@@ -51,15 +51,20 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
             <div class="h-full bg-emerald-400 transition-all" :style="'width:' + Math.min(100, cam.steady / 6 * 100) + '%'"></div></div>
         </div>
       </div>
-      <div class="absolute inset-x-0 top-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white">
+      <div x-show="cam.portrait" class="absolute inset-x-0 top-1/2 mt-[calc(min(86vw,calc(70dvh*1.585))/3.17+1.5rem)] flex justify-center px-6">
+        <p class="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm font-semibold text-white">
+          <svg class="h-6 w-6 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+          Gira tu celular para tomar la foto en horizontal</p>
+      </div>
+      <div class="absolute inset-x-0 top-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white landscape:p-2 landscape:pr-28">
         <p class="text-base font-semibold" x-text="cam.msg" aria-live="polite"></p>
         <p class="mt-1 text-xs text-white/70">Frente de la credencial, sin reflejos, que llene el marco.</p>
       </div>
-      <div class="absolute inset-x-0 bottom-0 flex items-center justify-between p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div class="absolute inset-x-0 bottom-0 flex items-center justify-between p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] landscape:inset-x-auto landscape:inset-y-0 landscape:right-0 landscape:flex-col-reverse landscape:justify-center landscape:gap-8 landscape:p-4 landscape:pr-[max(1rem,env(safe-area-inset-right))]">
         <button type="button" class="rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white" @click="closeCamera()">Cancelar</button>
         <button type="button" class="grid h-16 w-16 place-items-center rounded-full border-4 border-white bg-white/20" @click="snap()" aria-label="Tomar foto ahora">
           <span class="h-11 w-11 rounded-full bg-white"></span></button>
-        <span class="w-[84px]"></span>
+        <span class="w-[84px] landscape:hidden"></span>
       </div>
       <div x-show="cam.flash" x-transition.opacity.duration.200ms class="pointer-events-none absolute inset-0 bg-white"></div>
     </div>
