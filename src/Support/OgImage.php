@@ -36,8 +36,9 @@ final class OgImage
         // Si el logotipo trae fondo propio (JPG), la tarjeta toma ese color para que no se vea un recuadro.
         $card = imagecolorallocate($im, 255, 255, 255);
         if ($logo) {
-            $px = imagecolorsforindex($logo, imagecolorat($logo, 1, 1));
-            if (($px['alpha'] ?? 0) < 20) {
+            $at = imagecolorat($logo, min(1, imagesx($logo) - 1), min(1, imagesy($logo) - 1));
+            $px = $at === false ? [] : imagecolorsforindex($logo, $at);
+            if ($px && ($px['alpha'] ?? 0) < 20) {
                 $card = imagecolorallocate($im, $px['red'], $px['green'], $px['blue']);
             }
         }
