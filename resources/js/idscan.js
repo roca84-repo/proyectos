@@ -27,33 +27,48 @@ export function curpCheck(c17) {
 }
 
 /** CURP con correcciones típicas del OCR (O→0 en posiciones numéricas, 0→O en letras) y verificación con su dígito. */
-export function findCurp(text) {
+export function findCurp(text, preferDate = null) {
   const compact = clean(text).replace(/\s/g, '');
-  const toDigit = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', B: '8', G: '6', T: '7' };
+  const toDigit = { O: '0', Q: '0', D: '0', U: '0', I: '1', L: '1', Z: '2', S: '5', B: '8', G: '6', T: '7' };
   const toAlpha = { 0: 'O', 1: 'I', 4: 'A', 5: 'S', 8: 'B', 2: 'Z', 6: 'G' };
-  let fallback = null;
+  // Dígitos que el OCR confunde entre sí; se prueban si el verificador no cuadra.
+  const near = { 0: '869', 1: '74', 3: '8', 5: '6', 6: '58', 7: '1', 8: '036', 9: '0' };
+  const cands = [];
   for (let i = 0; i + 18 <= compact.length; i++) {
     const raw = compact.slice(i, i + 18);
     const c = raw.split('');
     const fix = (idx, map) => { if (map[c[idx]]) c[idx] = map[c[idx]]; };
     [0, 1, 2, 3, 10, 11, 12, 13, 14, 15].forEach((k) => fix(k, toAlpha));
-    [4, 5, 6, 7, 8, 9].forEach((k) => fix(k, toDigit));
-    // Posición 17: dígito si nació antes del 2000, letra después. Solo valen lecturas con fecha de nacimiento posible.
-    const p16 = [...new Set([c[16], toDigit[c[16]], toAlpha[c[16]]].filter(Boolean))]
-      .filter((v) => CURP_RE.test(c.slice(0, 16).join('') + v + '0') && birthFromCurp(c.slice(0, 16).join('') + v + '0'));
-    const last = toDigit[c[17]] || c[17];
-    for (const v of p16) {
-      const head = c.slice(0, 16).join('') + v;
-      if (last === curpCheck(head)) return head + last;
-    }
-    for (const v of p16) {
-      const head = c.slice(0, 16).join('') + v;
-      // El último carácter mal leído (S, B, O…) se corrige con el verificador.
-      if (!/\d/.test(raw[17]) || toDigit[raw[17]]) return head + curpCheck(head);
-      fallback = fallback || head + last;
+    [4, 5, 6, 7, 8, 9, 17].forEach((k) => fix(k, toDigit));
+    if (!/^[A-Z]{4}\d{6}[HMX][A-Z]{5}/.test(c.slice(0, 16).join(''))) continue;
+    const p16 = [...new Set([raw[16], toDigit[raw[16]], toAlpha[raw[16]]].filter(Boolean))];
+    const tryOne = (arr, score) => {
+      for (const v of p16) {
+        const head = arr.slice(0, 16).join('') + v;
+        const full = head + curpCheck(head);
+        if (!CURP_RE.test(full) || !birthFromCurp(full)) continue;
+        const okCheck = c[17] === curpCheck(head);
+        cands.push({ curp: full, score: score + (okCheck ? 0 : 3) + (preferDate && birthFromCurp(full) === preferDate ? -2 : 0) });
+      }
+    };
+    tryOne(c, 0);
+    // Una o dos sustituciones en la fecha (posiciones 5 a 10) que hagan cuadrar el verificador.
+    for (let a = 4; a <= 9; a++) {
+      for (const da of near[c[a]] || '') {
+        const c1 = [...c]; c1[a] = da;
+        tryOne(c1, 1);
+        for (let b = a + 1; b <= 9; b++) for (const db of near[c[b]] || '') { const c2 = [...c1]; c2[b] = db; tryOne(c2, 2); }
+      }
     }
   }
-  return fallback;
+  if (!cands.length) return null;
+  // Solo cuentan las que cuadran con su dígito verificador (score < 3) o, si ninguna, la lectura directa.
+  cands.sort((x, y) => x.score - y.score);
+  const exact = cands.filter((x) => {
+    const h = x.curp.slice(0, 17);
+    return curpCheck(h) === x.curp[17];
+  });
+  return (exact[0] || cands[0]).curp;
 }
 
 export function birthFromCurp(curp) {
@@ -78,6 +93,19 @@ function findDate(text, nearLabel) {
 }
 
 const nameWords = (line) => clean(line).replace(/[^A-ZÑÁÉÍÓÚÜ\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
+const NAME_LABEL = /^\W*(N[O0]M[B8E]R[E3]|NOMBRE|N[O0]MBRE)\b/;
+const strip = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Nombre a partir de las iniciales de la CURP: apellido paterno, materno y nombre en renglones seguidos. */
+function nameFromCurp(lines, curp) {
+  const rows = lines.map((l) => (INSTITUTION.test(l) ? [] : nameWords(l))).map((w) => w.join(' '));
+  for (let i = 0; i + 2 < rows.length; i++) {
+    const [p, m, n] = [rows[i], rows[i + 1], rows[i + 2]];
+    if (!p || !m || !n || p.includes(' ') && p.split(' ').length > 3) continue;
+    if (strip(p)[0] === curp[0] && strip(m)[0] === curp[2] && strip(n)[0] === curp[3]) return { last: `${p} ${m}`, first: n, end: i + 2 };
+  }
+  return null;
+}
 
 /**
  * Saca nombre, apellidos, fecha de nacimiento, CURP y domicilio del texto leído.
@@ -86,22 +114,22 @@ const nameWords = (line) => clean(line).replace(/[^A-ZÑÁÉÍÓÚÜ\s]/g, ' ').
 export function parseId(text, type) {
   const lines = text.split(/\n+/).map(clean).filter(Boolean);
   const out = {};
-  const curp = findCurp(text);
-  if (curp) {
-    out.curp = curp;
-    out.birth_date = birthFromCurp(curp);
-  }
-  out.birth_date = out.birth_date || findDate(text, /NACIMIENTO|NAC\b/);
+  const labelled = findDate(text, /NACIMIENTO|NAC\b/);
+  const curp = findCurp(text, labelled);
+  if (curp) out.curp = curp;
+  const curpOk = curp && curpCheck(curp.slice(0, 17)) === curp[17];
+  out.birth_date = curpOk ? birthFromCurp(curp) : (labelled || (curp ? birthFromCurp(curp) : null));
 
-  const iName = lines.findIndex((l) => /\bNOMBRE\b/.test(l));
   let nameLines = [];
+  let nameEnd = -1;
+  const iName = lines.findIndex((l) => NAME_LABEL.test(l));
   if (iName >= 0) {
-    const sameLine = nameWords(lines[iName].split(/\bNOMBRE\b/)[1] || '');
+    const sameLine = nameWords(lines[iName].replace(NAME_LABEL, ''));
     if (sameLine.length) nameLines.push(sameLine.join(' '));
     for (let i = iName + 1; i < lines.length && nameLines.length < 4; i++) {
-      if (/DOMICILIO|CLAVE|CURP|MATR[IÍ]CULA|CARRERA|VIGENCIA/.test(lines[i])) break;
+      if (/D[O0]MICILI|CLAVE|CURP|MATR[IÍ]CULA|CARRERA|VIGENCIA|SECCI/.test(lines[i])) break;
       const w = nameWords(lines[i]);
-      if (w.length && !INSTITUTION.test(lines[i])) nameLines.push(w.join(' '));
+      if (w.length && !INSTITUTION.test(lines[i])) { nameLines.push(w.join(' ')); nameEnd = i; }
     }
   } else if (type !== 'ine') {
     // Credenciales sin etiqueta: el renglón más largo con 2 a 5 palabras y sin nombre de institución.
@@ -110,31 +138,56 @@ export function parseId(text, type) {
     if (cand[0]) nameLines = [cand[0].join(' ')];
   }
   if (type === 'ine' && nameLines.length >= 3) {
-    out.last_name = title(`${nameLines[0]} ${nameLines[1]}`);
-    out.first_name = title(nameLines.slice(2).join(' '));
+    out.last_name = `${nameLines[0]} ${nameLines[1]}`;
+    out.first_name = nameLines.slice(2).join(' ');
   } else if (nameLines.length >= 2) {
-    out.last_name = title(nameLines.slice(0, -1).join(' '));
-    out.first_name = title(nameLines[nameLines.length - 1]);
+    out.last_name = nameLines.slice(0, -1).join(' ');
+    out.first_name = nameLines[nameLines.length - 1];
   } else if (nameLines.length === 1) {
     // Un solo renglón (credencial escolar): «NOMBRE(S) APELLIDO APELLIDO».
     const w = nameLines[0].split(' ');
     if (w.length >= 3) {
-      out.first_name = title(w.slice(0, w.length - 2).join(' '));
-      out.last_name = title(w.slice(-2).join(' '));
+      out.first_name = w.slice(0, w.length - 2).join(' ');
+      out.last_name = w.slice(-2).join(' ');
     } else if (w.length === 2) {
-      out.first_name = title(w[0]);
-      out.last_name = title(w[1]);
+      [out.first_name, out.last_name] = w;
     }
   }
+  // Si la CURP se leyó mal, sus primeras 4 letras (iniciales) casi siempre salen bien.
+  const initials = curp || (lines.map((l) => l.split(' ').find((t) => /^[A-Z]{4}[0-9OIS]{2}/.test(t))).find(Boolean) || '').slice(0, 4);
+  if (!curp && initials.length === 4 && type === 'ine' && !(out.last_name && strip(out.last_name)[0] === initials[0])) {
+    const byInitials = nameFromCurp(lines, initials);
+    if (byInitials) { out.last_name = title(byInitials.last); out.first_name = title(byInitials.first); nameEnd = byInitials.end; }
+  }
+  // La CURP confirma (o corrige) el nombre con sus iniciales.
+  if (curp) {
+    const ok = out.last_name && out.first_name && strip(out.last_name)[0] === curp[0] && strip(out.first_name)[0] === curp[3];
+    if (!ok) {
+      const byCurp = nameFromCurp(lines, curp);
+      if (byCurp) { out.last_name = byCurp.last; out.first_name = byCurp.first; nameEnd = byCurp.end; }
+      else if (out.last_name && !ok) { delete out.last_name; delete out.first_name; }
+    }
+  }
+  if (out.first_name) out.first_name = title(out.first_name);
+  if (out.last_name) out.last_name = title(out.last_name);
 
-  const iDom = lines.findIndex((l) => /\bDOMICILIO\b/.test(l));
+  const iDom = lines.findIndex((l) => /^\W*D[O0]MICILI[O0]\b/.test(l));
   if (iDom >= 0) {
     const dom = [];
-    const first = lines[iDom].split(/\bDOMICILIO\b/)[1];
+    const first = lines[iDom].replace(/^\W*D[O0]MICILI[O0]\b/, '');
     if (first && first.trim().length > 3) dom.push(first.trim());
     for (let i = iDom + 1; i < lines.length && dom.length < 3; i++) {
-      if (/CLAVE|CURP|ELECTOR|REGISTRO|SECCI|VIGENCIA|FECHA/.test(lines[i])) break;
+      if (/CLAVE|CURP|ELECTOR|REGISTRO|SECCI|VIGENCIA|FECHA/.test(lines[i]) || NAME_LABEL.test(lines[i])) break;
       dom.push(lines[i]);
+    }
+    const addr = dom.join(', ').replace(/[^\p{L}\p{N}\s.,#-]/gu, '').replace(/\s+/g, ' ').trim();
+    if (addr.length > 8) out.address = title(addr).replace(/\bC\.?p\b/gi, 'C.P.');
+  } else if (type === 'ine' && nameEnd >= 0) {
+    // Sin la etiqueta «DOMICILIO» (es chica y gris): los renglones entre el nombre y la clave de elector o la CURP.
+    const dom = [];
+    for (let i = nameEnd + 1; i < lines.length && dom.length < 3; i++) {
+      if (/CLAVE|CURP|ELECTOR|REGISTRO|SECCI|VIGENCIA|FECHA|SEXO/.test(lines[i]) || /[A-Z0-9]{16,}/.test(lines[i].replace(/\s/g, '')) && /\d{6}/.test(lines[i])) break;
+      if (/[A-Z]{2}/.test(lines[i])) dom.push(lines[i].replace(/^\W*D[O0]MICILI[O0]\b/, '').trim());
     }
     const addr = dom.join(', ').replace(/[^\p{L}\p{N}\s.,#-]/gu, '').replace(/\s+/g, ' ').trim();
     if (addr.length > 8) out.address = title(addr).replace(/\bC\.?p\b/gi, 'C.P.');
@@ -170,22 +223,55 @@ function loadTesseract(base) {
   return tesseractLoading;
 }
 
-/** OCR en el navegador. Escala de grises y contraste ayudan mucho con fotos tomadas con el celular. */
-export async function readText(canvas, base, onProgress) {
-  const T = await loadTesseract(base);
+async function toCanvas(file, max) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function filtered(src, filter) {
   const g = document.createElement('canvas');
-  const k = Math.max(1, 1800 / Math.max(canvas.width, canvas.height));
-  g.width = Math.round(canvas.width * k); g.height = Math.round(canvas.height * k);
+  g.width = src.width; g.height = src.height;
   const ctx = g.getContext('2d');
-  ctx.filter = 'grayscale(1) contrast(1.35)';
-  ctx.drawImage(canvas, 0, 0, g.width, g.height);
+  ctx.filter = filter;
+  ctx.drawImage(src, 0, 0);
+  return g;
+}
+
+/**
+ * OCR en el navegador sobre la foto ORIGINAL (hasta 3200 px): en una foto de celular la credencial ocupa
+ * solo una parte y, reducida, las letras quedan demasiado chicas. Se hacen hasta tres lecturas (normal,
+ * texto disperso y alto contraste) y se juntan; se detiene en cuanto ya hay nombre y CURP o fecha.
+ */
+export async function readText(file, base, onProgress, type = 'ine') {
+  const T = await loadTesseract(base);
+  const src = await toCanvas(file, 3200);
   const worker = await T.createWorker('spa', 1, {
     workerPath: base + '/worker.min.js', corePath: base, langPath: base + '/lang', gzip: false, workerBlobURL: false,
-    logger: (m) => onProgress && m.status === 'recognizing text' && onProgress(Math.round(m.progress * 100)),
+    logger: (m) => onProgress && m.status === 'recognizing text' && onProgress(Math.round((pass * 100 + m.progress * 100) / passes.length)),
   });
+  const passes = [
+    { img: () => filtered(src, 'grayscale(1) contrast(1.4)'), psm: '3' },
+    { img: () => filtered(src, 'grayscale(1) contrast(1.4)'), psm: '11' },
+    { img: () => filtered(src, 'grayscale(1) contrast(2.2) brightness(1.1)'), psm: '6' },
+  ];
+  let pass = 0;
+  let text = '';
   try {
-    const { data } = await worker.recognize(g, { rotateAuto: true });
-    return data.text || '';
+    for (; pass < passes.length; pass++) {
+      await worker.setParameters({ tessedit_pageseg_mode: passes[pass].psm, preserve_interword_spaces: '1' });
+      const { data } = await worker.recognize(passes[pass].img(), { rotateAuto: true });
+      text += '\n' + (data.text || '');
+      const got = parseId(text, type);
+      if (got.first_name && got.last_name && (got.curp || got.birth_date)) break;
+    }
+    return text;
   } finally {
     await worker.terminate();
   }

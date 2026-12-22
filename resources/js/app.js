@@ -26,7 +26,8 @@ document.addEventListener('alpine:init', () => {
       if (this.docType === 'otra') return;
       this.scanning = true; this.progress = 0;
       try {
-        const text = await readText(canvas, cfg.ocr, (p) => { this.progress = p; });
+        const text = await readText(f, cfg.ocr, (p) => { this.progress = p; }, this.docType);
+        window.__ocrText = text;
         const data = parseId(text, this.docType);
         this.fill(data);
       } catch (_) {
@@ -45,7 +46,7 @@ document.addEventListener('alpine:init', () => {
       }
       form.querySelector('[name="ocr_fields"]').value = JSON.stringify(data);
       this.read = got.filter(Boolean);
-      if (!this.read.length) this.readError = 'No encontramos datos en la imagen. Revisa que se vea completa y sin reflejos, o llena tus datos a mano.';
+      if (!this.read.length) this.readError = 'No pudimos leer tus datos en la foto. Acerca el celular para que la credencial ocupe casi toda la foto, sin reflejos ni sombras, y vuelve a intentarlo. También puedes llenar tus datos a mano.';
     },
   }));
 
