@@ -10,6 +10,19 @@ document.addEventListener('alpine:init', () => {
   // Pre-registro público: foto e identificación con lectura automática de datos.
   window.Alpine.data('signupForm', (cfg) => ({
     docType: 'ine', idPreview: null, photoPreview: null, scanning: false, progress: 0, read: null, readError: null,
+    tick: 0,
+    emailDomain() { this.tick; const v = (this.$root.querySelector('[name="email"]') || {}).value || ''; return v.includes('@') ? v.split('@')[1].toLowerCase() : ''; },
+    // Etiquetas de correo: completan «@gmail.com», etc.; «Otro» deja escribir la terminación.
+    setDomain(dom) {
+      const el = this.$root.querySelector('[name="email"]');
+      const user = el.value.split('@')[0].trim().replace(/\s+/g, '');
+      el.value = dom ? `${user}@${dom}` : `${user}@`;
+      this.tick++;
+      el.focus();
+      // Sin usuario escrito, el cursor queda antes de la «@» para escribirlo; con «Otro», al final.
+      const at = !dom ? el.value.length : (user ? el.value.length : 0);
+      try { el.setSelectionRange(at, at); } catch (_) { /* navegador sin soporte */ }
+    },
     async setFile(input, file) {
       const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
     },

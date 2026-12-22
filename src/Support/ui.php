@@ -14,7 +14,7 @@ function ui_field(string $name, string $label, mixed $value = '', array $o = [])
             $attrs .= " $flag";
         }
     }
-    foreach (['placeholder', 'maxlength', 'min', 'max', 'step', 'autocomplete', 'inputmode', 'pattern'] as $a) {
+    foreach (['placeholder', 'maxlength', 'min', 'max', 'step', 'autocomplete', 'inputmode', 'pattern', 'autocapitalize', 'spellcheck'] as $a) {
         if (isset($o[$a])) {
             $attrs .= ' ' . $a . '="' . e($o[$a]) . '"';
         }

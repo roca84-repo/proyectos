@@ -48,8 +48,18 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
       <?= ui_field('last_name', 'Apellidos', '', ['required' => true, 'autocomplete' => 'family-name', 'maxlength' => 150]) ?>
       <?= ui_field('phone', 'Celular', '', ['type' => 'tel', 'required' => true, 'inputmode' => 'tel', 'autocomplete' => 'tel-national', 'placeholder' => '10 dígitos']) ?>
       <?= ui_field('birth_date', 'Fecha de nacimiento', '', ['type' => 'date', 'max' => today_local(), 'autocomplete' => 'bday']) ?>
-      <?= ui_field('email', 'Correo', '', ['type' => 'email', 'inputmode' => 'email', 'autocomplete' => 'email', 'wrap' => 'sm:col-span-2',
-          'help' => 'Opcional. Con tu correo podrás entrar a la app del socio y apartar clases.']) ?>
+      <div class="sm:col-span-2" @input="tick++">
+        <?= ui_field('email', 'Correo', '', ['type' => 'text', 'inputmode' => 'email', 'autocomplete' => 'email', 'autocapitalize' => 'none', 'spellcheck' => 'false',
+            'placeholder' => 'tu.nombre', 'help' => 'Opcional. Con tu correo podrás entrar a la app del socio y apartar clases.']) ?>
+        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Terminación del correo">
+          <?php foreach (['gmail.com' => 'Gmail', 'outlook.com' => 'Outlook', 'hotmail.com' => 'Hotmail', 'yahoo.com' => 'Yahoo'] as $dom => $lbl): ?>
+            <button type="button" class="rounded-full border px-3 py-1.5 text-sm font-medium transition"
+              :class="emailDomain() === '<?= $dom ?>' ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
+              @click="setDomain('<?= $dom ?>')">@<?= $lbl ?></button>
+          <?php endforeach ?>
+          <button type="button" class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50" @click="setDomain('')">Otro</button>
+        </div>
+      </div>
       <?= ui_field('whatsapp', 'WhatsApp (si es otro número)', '', ['type' => 'tel', 'inputmode' => 'tel', 'placeholder' => 'Igual que tu celular', 'wrap' => 'sm:col-span-2']) ?>
       <?= ui_field('address', 'Dirección', '', ['autocomplete' => 'street-address', 'maxlength' => 255, 'wrap' => 'sm:col-span-2']) ?>
       <?= ui_field('curp', 'CURP', '', ['maxlength' => 18, 'autocapitalize' => 'characters', 'wrap' => 'sm:col-span-2', 'help' => 'Opcional.']) ?>
