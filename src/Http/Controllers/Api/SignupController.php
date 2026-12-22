@@ -93,7 +93,7 @@ final class SignupController extends Controller
     public static function ogVersion(array $org): string
     {
         $logo = $org['logo_path'] ? app()->basePath . '/storage/app/private/' . $org['logo_path'] : null;
-        return substr(md5($org['name'] . '|' . ($logo && is_file($logo) ? filemtime($logo) : 0) . '|og2'), 0, 10);
+        return substr(md5($org['name'] . '|' . ($logo && is_file($logo) ? filemtime($logo) : 0) . '|og3'), 0, 10);
     }
 
     /** Imagen Open Graph del pre-registro (1200×630) con el logotipo del gimnasio. */

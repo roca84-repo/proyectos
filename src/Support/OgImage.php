@@ -32,13 +32,21 @@ final class OgImage
         // Tarjeta blanca con el logotipo.
         $box = 340;
         [$bx, $by] = [80, (int) ((self::H - $box) / 2)];
-        self::roundedRect($im, $bx, $by, $box, $box, 40, imagecolorallocate($im, 255, 255, 255));
         $logo = $logoFile && is_file($logoFile) ? @imagecreatefromstring((string) file_get_contents($logoFile)) : false;
+        // Si el logotipo trae fondo propio (JPG), la tarjeta toma ese color para que no se vea un recuadro.
+        $card = imagecolorallocate($im, 255, 255, 255);
+        if ($logo) {
+            $px = imagecolorsforindex($logo, imagecolorat($logo, 1, 1));
+            if (($px['alpha'] ?? 0) < 20) {
+                $card = imagecolorallocate($im, $px['red'], $px['green'], $px['blue']);
+            }
+        }
+        self::roundedRect($im, $bx, $by, $box, $box, 40, $card);
         $font = dirname(__DIR__, 2) . '/resources/fonts/DejaVuSans-Bold.ttf';
         $fontR = dirname(__DIR__, 2) . '/resources/fonts/DejaVuSans.ttf';
         $ttf = function_exists('imagettftext') && is_file($font);
         if ($logo) {
-            $pad = 36;
+            $pad = 24;
             $max = $box - 2 * $pad;
             $k = min($max / imagesx($logo), $max / imagesy($logo));
             $w = (int) round(imagesx($logo) * $k);
