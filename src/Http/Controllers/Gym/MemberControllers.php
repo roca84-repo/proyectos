@@ -20,10 +20,13 @@ final class MemberController extends GymController
 
     public function index(Request $r): Response
     {
-        $f = ['q' => $r->input('q'), 'status' => $r->input('status'), 'branch_id' => $r->input('branch_id'), 'expiring' => $r->input('expiring'), 'debt' => $r->input('debt')];
+        $f = ['q' => $r->input('q'), 'status' => $r->input('status'), 'branch_id' => $r->input('branch_id'), 'expiring' => $r->input('expiring'), 'debt' => $r->input('debt'),
+            'vig' => in_array($r->input('vig'), ['vigentes', 'por_vencer', 'vencidos', 'sin'], true) ? $r->input('vig') : '',
+            'sort' => in_array($r->input('sort'), ['vence', 'cumple'], true) ? $r->input('sort') : ''];
         $page = max(1, (int) $r->input('page', 1));
         $res = $this->m()->search($f, $page);
         return view('gym/members/index', ['members' => $res['rows'], 'total' => $res['total'], 'page' => $page, 'per' => 25, 'filters' => $f,
+            'counts' => $res['counts'], 'withBirth' => $res['with_birth'],
             'branches' => $this->staff()->branches()]);
     }
 

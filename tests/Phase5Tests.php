@@ -818,5 +818,10 @@ final class SocikoMembershipsTest extends Phase5Case
         $again = $svc->run($org, $data, true);
         $this->assertSame([0, 3], [$again['created'], $again['existing']], 'Idempotente');
         $this->assertSame('weekly', $this->db->value("SELECT duration_type FROM membership_plans WHERE organization_id = ? AND name = 'Semanal'", [$org]), 'Plan Semanal creado');
+        $vig = $a->get('/app/members?vig=vigentes&q=Sk');
+        $this->assertTrue($vig->status === 200 && str_contains($vig->body, 'Abel Lazo Sk') && str_contains($vig->body, 'Vigentes'), 'Filtro rápido Vigentes');
+        $this->assertTrue(!str_contains($a->get('/app/members?vig=vencidos&q=Sk')->body, 'Abel Lazo Sk'), 'Filtro rápido Vencidos excluye vigentes');
+        $this->assertSame(200, $a->get('/app/members?sort=cumple')->status, 'Orden por cumpleaños');
+        $this->assertSame(200, $a->get('/app/members?sort=vence&vig=por_vencer')->status, 'Orden por vencimiento');
     }
 }

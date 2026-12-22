@@ -42,24 +42,55 @@ final class MemberService
             $where[] = 'm.branch_id = :bid';
             $p['bid'] = (int) $f['branch_id'];
         }
-        if (!empty($f['expiring'])) {
-            $where[] = "EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'active' AND x.ends_on BETWEEN :today AND :soon)";
-            $p['today'] = today_local();
-            $p['soon'] = (new \DateTimeImmutable(today_local()))->modify('+7 days')->format('Y-m-d');
-        }
         if (!empty($f['debt'])) {
             $where[] = "EXISTS (SELECT 1 FROM receivables r WHERE r.member_id = m.id AND r.status IN ('pending','partial'))";
         }
-        $sqlWhere = implode(' AND ', $where);
-        $total = (int) $this->t->value("SELECT COUNT(*) FROM members m WHERE $sqlWhere", $p);
+        // Semáforo de vigencia: última vigencia (activa, congelada o vencida) y si hay una membresía congelada.
+        $today = today_local();
+        $soon = (new \DateTimeImmutable($today))->modify('+7 days')->format('Y-m-d');
+        $vexp = "(SELECT MAX(x.ends_on) FROM member_memberships x WHERE x.member_id = m.id AND x.status IN ('active','frozen','expired'))";
+        $fexp = "EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'frozen')";
+        $manual = "m.status IN ('suspended','inactive','dropped')";
+        // Fechas generadas por el servidor (Y-m-d): van literales porque se repiten en la consulta.
+        [$qt, $qs] = ["'" . preg_replace('/[^0-9-]/', '', $today) . "'", "'" . preg_replace('/[^0-9-]/', '', $soon) . "'"];
+        $conds = [
+            'vigentes' => "NOT $manual AND ($fexp OR $vexp > $qs)",
+            'por_vencer' => "NOT $manual AND NOT $fexp AND $vexp BETWEEN $qt AND $qs",
+            'vencidos' => "NOT $manual AND NOT $fexp AND $vexp < $qt",
+            'sin' => "NOT $manual AND $vexp IS NULL",
+        ];
+        $base = implode(' AND ', $where);
+        $pd = $p;
+        $counts = $this->t->one('SELECT COUNT(*) AS todos, ' . implode(', ', array_map(fn ($k, $c) => "COALESCE(SUM($c), 0) AS $k", array_keys($conds), $conds))
+            . " FROM members m WHERE $base", $pd);
+        $vig = $f['vig'] ?? '';
+        if (!empty($f['expiring'])) {
+            $vig = 'por_vencer';
+        }
+        $where2 = $where;
+        $p2 = $p;
+        if (isset($conds[$vig])) {
+            $where2[] = $conds[$vig];
+            $p2 = $pd;
+        }
+        $sqlWhere = implode(' AND ', $where2);
+        $total = (int) $this->t->value("SELECT COUNT(*) FROM members m WHERE $sqlWhere", $p2);
+        $order = match ($f['sort'] ?? '') {
+            'vence' => 'ends_on IS NULL, ends_on, m.last_name, m.first_name',
+            'cumple' => "m.birth_date IS NULL, DATE_FORMAT(m.birth_date, '%m%d') < :mmdd, DATE_FORMAT(m.birth_date, '%m%d'), m.last_name",
+            default => 'm.last_name, m.first_name',
+        };
+        $pq = $p2;
+        if (($f['sort'] ?? '') === 'cumple') {
+            $pq['mmdd'] = substr(str_replace('-', '', $today), 4);
+        }
         $rows = $this->t->all(
-            "SELECT m.*, b.name AS branch_name,
-               (SELECT MAX(x.ends_on) FROM member_memberships x WHERE x.member_id = m.id AND x.status IN ('active','frozen','expired')) AS ends_on,
-               EXISTS (SELECT 1 FROM member_memberships x WHERE x.member_id = m.id AND x.status = 'frozen') AS frozen,
+            "SELECT m.*, b.name AS branch_name, $vexp AS ends_on, $fexp AS frozen,
                (SELECT COALESCE(SUM(r.balance), 0) FROM receivables r WHERE r.member_id = m.id AND r.status IN ('pending','partial')) AS balance
              FROM members m JOIN branches b ON b.id = m.branch_id
-             WHERE $sqlWhere ORDER BY m.last_name, m.first_name LIMIT " . (int) $per . ' OFFSET ' . (int) (($page - 1) * $per), $p);
-        return ['rows' => $rows, 'total' => $total];
+             WHERE $sqlWhere ORDER BY $order LIMIT " . (int) $per . ' OFFSET ' . (int) (($page - 1) * $per), $pq);
+        $withBirth = (int) $this->t->value('SELECT COUNT(*) FROM members m WHERE m.organization_id = :org AND m.birth_date IS NOT NULL');
+        return ['rows' => $rows, 'total' => $total, 'counts' => array_map('intval', $counts ?? []), 'with_birth' => $withBirth];
     }
 
     public function find(int $id): array

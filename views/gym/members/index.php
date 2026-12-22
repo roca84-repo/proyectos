@@ -40,11 +40,40 @@ $sem = function (array $m) use ($today): array {
   <select name="branch_id" class="input" aria-label="Sucursal"><option value="">Todas las sucursales</option>
     <?php foreach ($branches as $b): ?><option value="<?= (int) $b['id'] ?>" <?= (string) $filters['branch_id'] === (string) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option><?php endforeach ?></select>
   <div class="flex flex-col justify-center gap-1 text-sm">
-    <label class="flex items-center gap-2"><input type="checkbox" name="expiring" value="1" class="checkbox" <?= $filters['expiring'] ? 'checked' : '' ?>> Vencen en 7 días</label>
     <label class="flex items-center gap-2"><input type="checkbox" name="debt" value="1" class="checkbox" <?= $filters['debt'] ? 'checked' : '' ?>> Con saldo pendiente</label>
   </div>
+  <?php if ($filters['vig']): ?><input type="hidden" name="vig" value="<?= e($filters['vig']) ?>"><?php endif ?>
+  <?php if ($filters['sort']): ?><input type="hidden" name="sort" value="<?= e($filters['sort']) ?>"><?php endif ?>
   <button class="btn btn-secondary" type="submit">Filtrar</button>
 </form>
+<?php
+$link = fn (array $over) => url('/app/members?' . http_build_query(array_filter(array_merge($filters, ['expiring' => null], $over))));
+$chips = ['' => ['Todos', 'todos', 'bg-slate-800 text-white border-slate-800'], 'vigentes' => ['Vigentes', 'vigentes', 'bg-emerald-600 text-white border-emerald-600'],
+    'por_vencer' => ['Por vencer', 'por_vencer', 'bg-amber-500 text-white border-amber-500'], 'vencidos' => ['Vencidos', 'vencidos', 'bg-red-600 text-white border-red-600'],
+    'sin' => ['Sin membresía', 'sin', 'bg-slate-500 text-white border-slate-500']];
+$sorts = ['' => 'A–Z', 'vence' => 'Vencimiento', 'cumple' => 'Próximo cumpleaños'];
+?>
+<div class="card mb-4 space-y-3">
+  <nav class="flex flex-wrap gap-2" aria-label="Filtros rápidos por vigencia">
+    <?php foreach ($chips as $k => [$label, $ck, $on]): $active = $filters['vig'] === $k; ?>
+      <a href="<?= e($link(['vig' => $k ?: null, 'page' => null])) ?>" <?= $active ? 'aria-current="page"' : '' ?>
+         class="inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-semibold transition <?= $active ? $on : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50' ?>">
+        <?= e($label) ?> <span class="<?= $active ? 'opacity-90' : 'text-slate-500' ?>"><?= number_format($counts[$ck] ?? 0) ?></span></a>
+    <?php endforeach ?>
+  </nav>
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    <span class="font-medium text-slate-600">Ordenar</span>
+    <span class="inline-flex rounded-full border border-slate-200 bg-white p-1">
+      <?php foreach ($sorts as $k => $label): $active = $filters['sort'] === $k; ?>
+        <a href="<?= e($link(['sort' => $k ?: null, 'page' => null])) ?>" <?= $active ? 'aria-current="true"' : '' ?>
+           class="rounded-full px-3 py-1 font-semibold <?= $active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100' ?>"><?= $k === 'cumple' ? '🎂 ' : '' ?><?= e($label) ?></a>
+      <?php endforeach ?>
+    </span>
+    <?php if ($filters['sort'] === 'cumple' && !$withBirth): ?>
+      <span class="text-slate-500">Ningún socio tiene fecha de nacimiento todavía. Agrégala desde su ficha.</span>
+    <?php endif ?>
+  </div>
+</div>
 <?php if (!$members): ?>
   <?= ui_empty($filters['q'] ? 'Sin resultados' : 'Aún no hay socios', $filters['q'] ? 'Prueba con otro nombre, número o teléfono.' : 'Registra a tu primer socio o importa tu lista desde Excel.',
       can('members.create') && !$filters['q'] ? '/app/members/create' : '', 'Nuevo socio') ?>
@@ -56,7 +85,11 @@ $sem = function (array $m) use ($today): array {
     <tr class="<?= $rowCls ?>">
       <td class="font-mono text-slate-500"><?= (int) $m['member_number'] ?></td>
       <td><div class="flex items-center gap-2.5"><span class="sem-dot <?= $dot ?>" aria-hidden="true"></span>
-        <div><a class="link font-semibold" href="<?= e(url("/app/members/{$m['id']}")) ?>"><?= e($m['first_name'] . ' ' . $m['last_name']) ?></a><p class="text-xs text-slate-500"><?= e($m['email'] ?? '') ?></p></div></div></td>
+        <div><a class="link font-semibold" href="<?= e(url("/app/members/{$m['id']}")) ?>"><?= e($m['first_name'] . ' ' . $m['last_name']) ?></a><p class="text-xs text-slate-500"><?= e($m['email'] ?? '') ?></p>
+          <?php if ($filters['sort'] === 'cumple' && $m['birth_date']): $bd = new DateTimeImmutable($today->format('Y') . substr($m['birth_date'], 4));
+            if ($bd < $today) { $bd = $bd->modify('+1 year'); } $bdd = (int) $today->diff($bd)->days; ?>
+            <p class="text-xs font-medium text-fuchsia-700">🎂 <?= $bdd === 0 ? '¡Hoy cumple años!' : 'Cumple en ' . $bdd . ' ' . ($bdd === 1 ? 'día' : 'días') . ' · ' . e(local_date($bd->format('Y-m-d'))) ?></p>
+          <?php endif ?></div></div></td>
       <td><?= e($m['phone'] ?: '—') ?></td>
       <td><?= e($m['branch_name']) ?></td>
       <td><span class="sem-pill <?= $pill ?>"><?= e($semText) ?></span>
