@@ -76,9 +76,9 @@ final class MemberService
         $sqlWhere = implode(' AND ', $where2);
         $total = (int) $this->t->value("SELECT COUNT(*) FROM members m WHERE $sqlWhere", $p2);
         $order = match ($f['sort'] ?? '') {
-            'vence' => 'ends_on IS NULL, ends_on, m.last_name, m.first_name',
-            'cumple' => "m.birth_date IS NULL, DATE_FORMAT(m.birth_date, '%m%d') < :mmdd, DATE_FORMAT(m.birth_date, '%m%d'), m.last_name",
-            default => 'm.last_name, m.first_name',
+            'vence' => 'ends_on IS NULL, ends_on, m.first_name, m.last_name',
+            'cumple' => "m.birth_date IS NULL, DATE_FORMAT(m.birth_date, '%m%d') < :mmdd, DATE_FORMAT(m.birth_date, '%m%d'), m.first_name, m.last_name",
+            default => 'm.first_name, m.last_name',
         };
         $pq = $p2;
         if (($f['sort'] ?? '') === 'cumple') {
