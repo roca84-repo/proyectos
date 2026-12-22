@@ -1,0 +1,66 @@
+<?php
+App\Core\View::extend('signup/frame', ['title' => 'Registro', 'org' => $org, 'key' => $key]);
+$how = App\Domain\Members\SignupService::HOW_FOUND;
+$contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email'] ?? null])));
+?>
+<form method="post" action="<?= e(url('/alta/' . $key)) ?>" class="space-y-4" data-loading>
+  <input type="hidden" name="ts" value="<?= (int) $ts ?>"><input type="hidden" name="k" value="<?= e($sig) ?>">
+  <div class="hidden" aria-hidden="true"><label>No llenes este campo <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+  <section class="card space-y-4">
+    <div><h1 class="text-lg font-semibold">¡Bienvenido!</h1>
+      <p class="mt-1 text-sm text-slate-600">Llena tus datos para registrarte. En recepción revisamos tu solicitud y te confirmamos tu alta.</p></div>
+    <?php if (session()->getFlash('errors', [])): ?><div class="alert alert-error text-sm" role="alert">Revisa los datos marcados en rojo.</div><?php endif ?>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <?= ui_field('first_name', 'Nombre(s)', '', ['required' => true, 'autocomplete' => 'given-name', 'maxlength' => 100]) ?>
+      <?= ui_field('last_name', 'Apellidos', '', ['required' => true, 'autocomplete' => 'family-name', 'maxlength' => 150]) ?>
+      <?= ui_field('phone', 'Celular', '', ['type' => 'tel', 'required' => true, 'inputmode' => 'tel', 'autocomplete' => 'tel-national', 'placeholder' => '10 dígitos']) ?>
+      <?= ui_field('birth_date', 'Fecha de nacimiento', '', ['type' => 'date', 'max' => today_local(), 'autocomplete' => 'bday']) ?>
+      <?= ui_field('email', 'Correo', '', ['type' => 'email', 'inputmode' => 'email', 'autocomplete' => 'email', 'wrap' => 'sm:col-span-2',
+          'help' => 'Opcional. Con tu correo podrás entrar a la app del socio y apartar clases.']) ?>
+      <?= ui_field('whatsapp', 'WhatsApp (si es otro número)', '', ['type' => 'tel', 'inputmode' => 'tel', 'placeholder' => 'Igual que tu celular', 'wrap' => 'sm:col-span-2']) ?>
+      <?= ui_field('address', 'Dirección', '', ['autocomplete' => 'street-address', 'maxlength' => 255, 'wrap' => 'sm:col-span-2']) ?>
+    </div>
+  </section>
+
+  <section class="card space-y-4">
+    <h2 class="card-title">En caso de emergencia</h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <?= ui_field('emergency_name', 'Contacto de emergencia', '', ['maxlength' => 150]) ?>
+      <?= ui_field('emergency_phone', 'Teléfono del contacto', '', ['type' => 'tel', 'inputmode' => 'tel', 'placeholder' => '10 dígitos']) ?>
+      <?= ui_field('health_notes', '¿Alguna lesión, enfermedad o indicación médica que debamos saber?', '', ['type' => 'textarea', 'rows' => 3, 'maxlength' => 1000, 'wrap' => 'sm:col-span-2',
+          'help' => 'Opcional. Solo lo ven el personal y tus entrenadores.']) ?>
+    </div>
+  </section>
+
+  <section class="card space-y-4">
+    <h2 class="card-title">Tu membresía</h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <?php if (count($branches) > 1): ?>
+        <?= ui_select('branch_id', 'Sucursal', array_column($branches, 'name', 'id'), null, ['required' => true, 'wrap' => 'sm:col-span-2']) ?>
+      <?php else: ?><input type="hidden" name="branch_id" value="<?= (int) ($branches[0]['id'] ?? 0) ?>"><?php endif ?>
+      <?php if ($plans): ?>
+        <?= ui_select('membership_plan_id', '¿Qué plan te interesa?', array_combine(array_column($plans, 'id'), array_map(fn ($p) => $p['name'] . ' · ' . money($p['price']), $plans)),
+            null, ['placeholder' => 'Todavía no sé', 'wrap' => 'sm:col-span-2']) ?>
+      <?php endif ?>
+      <?= ui_select('how_found', '¿Cómo nos conociste?', $how, null, ['placeholder' => 'Elige una opción', 'wrap' => 'sm:col-span-2']) ?>
+    </div>
+    <p class="text-xs text-slate-500">El pago se hace en recepción o con la liga que te enviemos al confirmar tu alta.</p>
+  </section>
+
+  <section class="card space-y-3 text-sm">
+    <label class="flex items-start gap-2"><input type="checkbox" name="whatsapp_opt_in" value="1" class="checkbox mt-0.5" <?= old('whatsapp_opt_in') ? 'checked' : '' ?>>
+      <span>Acepto recibir por WhatsApp avisos de <?= e($org['name']) ?> (vencimiento de mi membresía, clases y promociones). Puedo darme de baja cuando quiera.</span></label>
+    <label class="flex items-start gap-2"><input type="checkbox" name="privacy" value="1" class="checkbox mt-0.5" required <?= old('privacy') ? 'checked' : '' ?>>
+      <span>He leído y acepto el <a href="#aviso" class="link">aviso de privacidad</a>. <span class="text-red-600">*</span></span></label>
+    <?php if ($e = error('privacy')): ?><p class="error-text">Debes aceptar el aviso de privacidad para registrarte.</p><?php endif ?>
+    <details id="aviso" class="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+      <summary class="cursor-pointer font-medium text-slate-700">Aviso de privacidad</summary>
+      <p class="mt-2"><?= e($org['legal_name'] ?: $org['name']) ?> es responsable de tus datos personales. Los usamos para registrarte como socio, controlar tu acceso,
+        cobrar tu membresía, contactarte sobre tu servicio y atenderte en una emergencia. Tus datos de salud solo los consulta el personal autorizado para cuidar tu seguridad.
+        No vendemos ni compartimos tus datos con terceros, salvo los proveedores que nos ayudan a operar (sistema de gestión, mensajería y pagos) y cuando la ley lo exija.
+        Puedes pedir acceso, corrección, cancelación u oposición (derechos ARCO), o retirar tu consentimiento, en recepción<?= $contact ? ' o en ' . e($contact) : '' ?>.</p>
+    </details>
+    <button class="btn btn-primary w-full py-3 text-base" type="submit">Enviar mi registro</button>
+  </section>
+</form>

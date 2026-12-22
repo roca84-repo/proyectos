@@ -28,6 +28,8 @@ $sem = function (array $m) use ($today): array {
   <div class="flex flex-wrap gap-2">
     <?php if (can('members.export')): ?><a href="<?= e(url('/app/members/export?' . http_build_query(array_filter(['branch_id' => $filters['branch_id'], 'status' => $filters['status']])))) ?>" class="btn btn-secondary"><?= icon('download', 'h-4 w-4') ?> Exportar</a><?php endif ?>
     <?php if (can('members.create')): ?>
+      <?php $pendingSignups = app()->make(App\Domain\Members\SignupService::class)->pendingCount(); ?>
+      <a href="<?= e(url('/app/signups')) ?>" class="btn btn-secondary">Pre-registros<?php if ($pendingSignups): ?> <span class="ml-1 rounded-full bg-amber-500 px-2 text-xs font-bold text-white"><?= $pendingSignups ?></span><?php endif ?></a>
       <a href="<?= e(url('/app/members/import')) ?>" class="btn btn-secondary">Importar</a>
       <a href="<?= e(url('/app/members/create')) ?>" class="btn btn-primary"><?= icon('plus', 'h-4 w-4') ?> Nuevo socio</a>
     <?php endif ?>

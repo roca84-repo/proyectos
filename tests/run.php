@@ -54,7 +54,7 @@ $filter = $argv[1] ?? '';
 $classes = ['Tests\UnitTest', 'Tests\AuthTest', 'Tests\TenancyTest', 'Tests\PermissionTest', 'Tests\PlanLimitTest', 'Tests\SaasTest', 'Tests\AuditTest', 'Tests\PagesTest',
     'Tests\MembersTest', 'Tests\MembershipTest', 'Tests\PaymentsTest', 'Tests\CashTest', 'Tests\Phase2PagesTest',
     'Tests\AccessTest', 'Tests\ApiTest', 'Tests\Phase3PagesTest', 'Tests\KioskTest',
-    'Tests\ClassesTest', 'Tests\PortalTest', 'Tests\PosTest', 'Tests\OnlineTest', 'Tests\GrowthTest', 'Tests\CatalogImportTest', 'Tests\SocikoMembershipsTest', 'Tests\OrgPurgeTest'];
+    'Tests\ClassesTest', 'Tests\PortalTest', 'Tests\PosTest', 'Tests\OnlineTest', 'Tests\GrowthTest', 'Tests\CatalogImportTest', 'Tests\SocikoMembershipsTest', 'Tests\SignupTest', 'Tests\OrgPurgeTest'];
 $passed = 0;
 foreach ($classes as $class) {
     foreach (get_class_methods($class) as $method) {

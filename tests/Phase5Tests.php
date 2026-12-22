@@ -825,3 +825,51 @@ final class SocikoMembershipsTest extends Phase5Case
         $this->assertSame(200, $a->get('/app/members?sort=vence&vig=por_vencer')->status, 'Orden por vencimiento');
     }
 }
+
+final class SignupTest extends Phase5Case
+{
+    public function testPublicSignupReviewAndApproval(): void
+    {
+        $this->setup5();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $a->post('/app/signups/settings', ['enabled' => '1']);
+        $key = (string) $this->db->value('SELECT signup_key FROM organizations WHERE id = ?', [$org]);
+        $this->assertSame(32, strlen($key), 'Liga generada');
+        $pub = $this->client('10.30.0.9');
+        $page = $pub->get("/alta/$key");
+        $this->assertTrue($page->status === 200 && str_contains($page->body, 'Aviso de privacidad'), 'Formulario público');
+        $ts = time() - 30;
+        $sig = \App\Http\Controllers\Api\SignupController::sig($key, $ts);
+        $form = ['ts' => (string) $ts, 'k' => $sig, 'first_name' => 'lucía', 'last_name' => 'MENDOZA RUIZ', 'phone' => '9931230000', 'email' => 'Lucia@Ejemplo.test',
+            'health_notes' => 'Lesión de rodilla', 'how_found' => 'redes', 'whatsapp_opt_in' => '1', 'privacy' => '1'];
+        $this->assertSame(302, $pub->post("/alta/$key", $form)->status, 'Registro enviado');
+        $s = $this->db->one("SELECT * FROM member_signups WHERE organization_id = ? AND phone = '9931230000'", [$org]);
+        $this->assertSame(['Lucía', 'Mendoza Ruiz', 'lucia@ejemplo.test', 'pending'], [$s['first_name'], $s['last_name'], $s['email'], $s['status']], 'Datos normalizados');
+        $pub->post("/alta/$key", $form);
+        $this->assertSame(1, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931230000'"), 'Reenviar no duplica');
+        $pub->post("/alta/$key", ['website' => 'spam'] + $form + ['phone' => '9931239999']);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931239999'"), 'Campo trampa descarta bots');
+        $this->assertSame(419, $pub->post("/alta/$key", ['k' => 'mala'] + $form)->status, 'Firma inválida');
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE organization_id <> ?", [$org]), 'Solo en su empresa');
+        $this->assertTrue(str_contains($a->get('/app/signups')->body, 'Mendoza Ruiz'), 'Bandeja de pre-registros');
+        $branch = (int) $s['branch_id'];
+        $r = $a->post('/app/signups/' . $s['id'] . '/approve', ['first_name' => 'Lucía', 'last_name' => 'Mendoza Ruiz', 'phone' => '9931230000',
+            'email' => 'lucia@ejemplo.test', 'branch_id' => (string) $branch]);
+        $m = $this->db->one("SELECT * FROM members WHERE organization_id = ? AND phone = '9931230000'", [$org]);
+        $this->assertTrue($m && str_contains((string) $m['notes'], 'Lesión de rodilla') && str_contains((string) $m['notes'], 'Redes sociales'), 'Socio creado con notas del pre-registro');
+        $this->assertSame(1, (int) $m['whatsapp_opt_in'], 'Consentimiento de WhatsApp');
+        $this->assertSame('approved', $this->db->value('SELECT status FROM member_signups WHERE id = ?', [$s['id']]), 'Solicitud aprobada');
+        // Duplicado: mismo teléfono
+        $pub->post("/alta/$key", ['ts' => (string) $ts, 'k' => $sig] + $form + ['first_name' => 'Otra']);
+        $s2 = (int) $this->db->value("SELECT id FROM member_signups WHERE status = 'pending' AND phone = '9931230000'");
+        $this->assertTrue(str_contains($a->get("/app/signups/$s2")->body, 'Puede que esta persona ya sea socia'), 'Aviso de duplicado');
+        $a->post("/app/signups/$s2/approve", ['first_name' => 'Otra', 'last_name' => 'Persona', 'phone' => '9931230000', 'branch_id' => (string) $branch]);
+        $this->assertSame('pending', $this->db->value('SELECT status FROM member_signups WHERE id = ?', [$s2]), 'No aprueba duplicado sin confirmar');
+        $a->post("/app/signups/$s2/reject", ['reason' => 'Ya es socia']);
+        $this->assertSame('rejected', $this->db->value('SELECT status FROM member_signups WHERE id = ?', [$s2]), 'Rechazada');
+        $a->post('/app/signups/settings', []);
+        $this->assertSame(404, $pub->get("/alta/$key")->status, 'Liga desactivada');
+        $this->assertSame(404, $this->owner('b')->get('/app/signups/' . $s['id'])->status, 'Otra empresa no ve la solicitud');
+    }
+}

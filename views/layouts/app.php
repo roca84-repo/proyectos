@@ -74,6 +74,12 @@ if ($org) {
         $alerts[] = ["$open ticket(s) de soporte sin atender.", '/saas/tickets?status=abierto', 'blue'];
     }
 }
+if ($org && can('members.create')) {
+    $pendingSignups = (int) db()->value("SELECT COUNT(*) FROM member_signups WHERE organization_id = ? AND status = 'pending'", [$org['id']]);
+    if ($pendingSignups) {
+        $alerts[] = ["$pendingSignups pre-registro(s) de socios por revisar.", '/app/signups', 'blue'];
+    }
+}
 if (!$user['mfa_enabled_at']) {
     $alerts[] = ['Activa la verificación en dos pasos para proteger tu cuenta.', '/account/mfa', 'yellow'];
 }

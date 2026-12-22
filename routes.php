@@ -40,6 +40,11 @@ return function (Router $r): void {
     $r->get('/entrada', [Api\KioskController::class, 'entry']);
     $r->post('/entrada', [Api\KioskController::class, 'entryConfirm']);
     // Liga de pago del socio (Mercado Pago) y avisos de Mercado Pago y Meta: públicos, sin sesión.
+    // Pre-registro de socios (liga pública del gimnasio).
+    $r->get('/alta/{key}', [Api\SignupController::class, 'show']);
+    $r->post('/alta/{key}', [Api\SignupController::class, 'store']);
+    $r->get('/alta/{key}/gracias', [Api\SignupController::class, 'thanks']);
+    $r->get('/alta/{key}/logo', [Api\SignupController::class, 'logo']);
     $r->get('/pagar/{token}', [Api\PayController::class, 'show']);
     $r->post('/pagar/{token}', [Api\PayController::class, 'choose']);
     $r->get('/pagar/{token}/resultado', [Api\PayController::class, 'result']);
@@ -123,6 +128,11 @@ return function (Router $r): void {
             $r->get('/members', [Gym\MemberController::class, 'index'], ['can:members.view']);
             $r->get('/members/create', [Gym\MemberController::class, 'create'], ['can:members.create']);
             $r->post('/members', [Gym\MemberController::class, 'store'], ['can:members.create']);
+            $r->get('/signups', [Gym\SignupAdminController::class, 'index'], ['can:members.create']);
+            $r->get('/signups/{id}', [Gym\SignupAdminController::class, 'show'], ['can:members.create']);
+            $r->post('/signups/{id}/approve', [Gym\SignupAdminController::class, 'approve'], ['can:members.create']);
+            $r->post('/signups/{id}/reject', [Gym\SignupAdminController::class, 'reject'], ['can:members.create']);
+            $r->post('/signups/settings', [Gym\SignupAdminController::class, 'settings'], ['can:settings.update']);
             $r->get('/members/import', [Gym\MemberController::class, 'importForm'], ['can:members.create']);
             $r->post('/members/import', [Gym\MemberController::class, 'import'], ['can:members.create']);
             $r->get('/members/import/template', [Gym\MemberController::class, 'template'], ['can:members.create']);
