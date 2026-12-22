@@ -1,6 +1,7 @@
 // GYM CONTROL · comportamiento de interfaz (sin JavaScript en línea, compatible con la CSP).
 import qrcode from 'qrcode-generator';
 import { parseId, shrink, readText } from './idscan.js';
+import { cameraSupported, openStream, guideToVideo, measure, motion, crop } from './idcamera.js';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, DoughnutController, ArcElement, Tooltip, Legend } from 'chart.js';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, DoughnutController, ArcElement, Tooltip, Legend);
@@ -32,9 +33,13 @@ document.addEventListener('alpine:init', () => {
     },
     async onId(e) {
       const f = e.target.files[0]; if (!f) return;
+      await this.processId(f, e.target, false);
+    },
+    // Procesa la foto de la credencial (de la cámara del formulario o de la galería): vista previa, subida y lectura.
+    async processId(f, input, alreadyCropped) {
       this.read = null; this.readError = null;
       let canvas;
-      try { const r = await shrink(f, 1800, 0.88); await this.setFile(e.target, r.file); canvas = r.canvas; this.idPreview = canvas.toDataURL('image/jpeg', 0.7); }
+      try { const r = await shrink(f, alreadyCropped ? 2400 : 1800, 0.9); await this.setFile(input, r.file); canvas = r.canvas; this.idPreview = canvas.toDataURL('image/jpeg', 0.7); }
       catch (_) { this.readError = 'No pudimos abrir la imagen. Toma la foto otra vez.'; return; }
       if (this.docType === 'otra') return;
       this.scanning = true; this.progress = 0;
@@ -46,6 +51,72 @@ document.addEventListener('alpine:init', () => {
       } catch (_) {
         this.readError = 'No pudimos leer la credencial automáticamente. Llena tus datos a mano.';
       } finally { this.scanning = false; }
+    },
+
+    // ----- Cámara con marco y disparo automático -----
+    cam: { open: false, status: 'aim', msg: '', steady: 0, flash: false },
+    hasCamera: cameraSupported(),
+    async openCamera() {
+      this.cam = { open: true, status: 'start', msg: 'Abriendo la cámara…', steady: 0, flash: false };
+      document.documentElement.classList.add('overflow-hidden');
+      try {
+        this._stream = await openStream();
+        const v = this.$refs.camVideo;
+        v.srcObject = this._stream;
+        await v.play();
+        this.cam.status = 'aim'; this.cam.msg = 'Coloca el frente de tu credencial dentro del marco';
+        this.camLoop();
+      } catch (err) {
+        this.closeCamera();
+        this.readError = err && err.name === 'NotAllowedError'
+          ? 'No diste permiso para usar la cámara. Puedes subir una foto desde tu galería.'
+          : 'No pudimos abrir la cámara. Sube una foto desde tu galería.';
+      }
+    },
+    closeCamera() {
+      clearTimeout(this._camTimer);
+      if (this._stream) this._stream.getTracks().forEach((t) => t.stop());
+      this._stream = null;
+      this.cam.open = false;
+      document.documentElement.classList.remove('overflow-hidden');
+    },
+    camLoop() {
+      const v = this.$refs.camVideo; const guide = this.$refs.camGuide;
+      const work = document.createElement('canvas');
+      const NEED = 5; // lecturas seguidas (≈ 0.6 s) nítidas y sin movimiento
+      let prev = null; let best = 0; const t0 = Date.now();
+      const tick = () => {
+        if (!this.cam.open) return;
+        if (v.readyState >= 2 && v.videoWidth) {
+          const r = guideToVideo(v, guide);
+          const m = measure(v, r, work);
+          const mo = motion(prev && prev.gray, m.gray);
+          prev = m;
+          best = Math.max(best * 0.99, m.sharp);
+          let ok = false;
+          if (m.bright < 45) { this.cam.msg = 'Necesitamos más luz'; }
+          else if (m.bright > 235) { this.cam.msg = 'Hay mucho reflejo; inclina un poco la credencial'; }
+          else if (mo > 6) { this.cam.msg = 'Mantén quieto el celular'; }
+          else if (m.sharp < 40 || m.sharp < best * 0.8 || Date.now() - t0 < 900) { this.cam.msg = 'Enfocando…'; }
+          else { ok = true; this.cam.msg = 'Mantén así…'; }
+          this.cam.steady = ok ? this.cam.steady + 1 : 0;
+          this.cam.status = ok ? 'hold' : 'aim';
+          if (this.cam.steady >= NEED) { this.snap(); return; }
+        }
+        this._camTimer = setTimeout(tick, 120);
+      };
+      tick();
+    },
+    async snap() {
+      const v = this.$refs.camVideo;
+      if (!v.videoWidth) return;
+      const c = crop(v, guideToVideo(v, this.$refs.camGuide));
+      this.cam.flash = true; this.cam.status = 'shot'; this.cam.msg = '¡Listo!';
+      if (navigator.vibrate) navigator.vibrate(60);
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+      setTimeout(() => this.closeCamera(), 250);
+      const file = new File([blob], 'credencial.jpg', { type: 'image/jpeg' });
+      await this.processId(file, this.$root.querySelector('input[name="id_doc"]'), true);
     },
     fill(data) {
       const form = this.$root;

@@ -24,12 +24,45 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
           <input type="radio" name="id_doc_type" value="<?= $k ?>" class="sr-only" x-model="docType" <?= $k === 'ine' ? 'checked' : '' ?>> <?= $v ?></label>
       <?php endforeach ?>
     </div>
-    <label class="block cursor-pointer rounded-xl border-2 border-dashed border-slate-300 p-4 text-center hover:border-brand-400">
+    <div class="rounded-xl border-2 border-dashed border-slate-300 p-4 text-center">
       <template x-if="idPreview"><img :src="idPreview" alt="Vista previa de tu identificación" class="mx-auto mb-3 max-h-48 rounded-lg"></template>
-      <span class="btn btn-secondary pointer-events-none"><?= icon('upload', 'h-4 w-4') ?> <span x-text="idPreview ? 'Cambiar foto de la credencial' : 'Tomar o subir foto de la credencial'"></span></span>
-      <input type="file" name="id_doc" accept="image/*" capture="environment" class="sr-only" @change="onId($event)">
-      <span class="mt-2 block text-xs text-slate-500">De frente, con buena luz, sin reflejos y con la credencial completa en la foto.</span>
-    </label>
+      <div class="flex flex-col items-center gap-2">
+        <button type="button" x-show="hasCamera" class="btn btn-primary" @click="openCamera()"><?= icon('camera', 'h-4 w-4') ?>
+          <span x-text="idPreview ? 'Tomar otra foto' : 'Tomar foto con la cámara'"></span></button>
+        <label class="cursor-pointer" :class="hasCamera ? 'link text-sm' : 'btn btn-secondary'">
+          <span x-text="hasCamera ? 'o súbela desde tu galería' : (idPreview ? 'Cambiar foto de la credencial' : 'Tomar o subir foto de la credencial')"></span>
+          <input type="file" name="id_doc" accept="image/*" :capture="hasCamera ? null : 'environment'" class="sr-only" @change="onId($event)">
+        </label>
+      </div>
+      <span class="mt-2 block text-xs text-slate-500">Con la cámara, acomoda la credencial en el marco y la foto se toma sola en cuanto enfoca.</span>
+    </div>
+
+    <!-- Cámara a pantalla completa con marco de credencial y disparo automático -->
+    <div x-show="cam.open" x-cloak class="fixed inset-0 z-50 bg-black" role="dialog" aria-modal="true" aria-label="Foto de tu credencial">
+      <video x-ref="camVideo" class="absolute inset-0 h-full w-full object-cover" playsinline muted autoplay></video>
+      <div class="absolute inset-0 grid place-items-center px-[7%]">
+        <div x-ref="camGuide" class="relative aspect-[856/540] w-full max-w-xl rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] transition-colors"
+             :class="cam.status === 'hold' || cam.status === 'shot' ? 'ring-4 ring-emerald-400' : 'ring-2 ring-white/80'">
+          <span class="absolute -left-1 -top-1 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
+          <span class="absolute -right-1 -top-1 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
+          <span class="absolute -bottom-1 -left-1 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
+          <span class="absolute -bottom-1 -right-1 h-8 w-8 rounded-br-2xl border-b-4 border-r-4" :class="cam.status === 'aim' ? 'border-white' : 'border-emerald-400'"></span>
+          <div class="absolute inset-x-0 -bottom-2 h-1.5 translate-y-full overflow-hidden rounded bg-white/20" x-show="cam.status === 'hold'">
+            <div class="h-full bg-emerald-400 transition-all" :style="'width:' + Math.min(100, cam.steady * 20) + '%'"></div></div>
+        </div>
+      </div>
+      <div class="absolute inset-x-0 top-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] text-center text-white">
+        <p class="text-base font-semibold" x-text="cam.msg" aria-live="polite"></p>
+        <p class="mt-1 text-xs text-white/70">Frente de la credencial, sin reflejos, que llene el marco.</p>
+      </div>
+      <div class="absolute inset-x-0 bottom-0 flex items-center justify-between p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <button type="button" class="rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white" @click="closeCamera()">Cancelar</button>
+        <button type="button" class="grid h-16 w-16 place-items-center rounded-full border-4 border-white bg-white/20" @click="snap()" aria-label="Tomar foto ahora">
+          <span class="h-11 w-11 rounded-full bg-white"></span></button>
+        <span class="w-[84px]"></span>
+      </div>
+      <div x-show="cam.flash" x-transition.opacity.duration.200ms class="pointer-events-none absolute inset-0 bg-white"></div>
+    </div>
     <?php if ($e = error('id_doc')): ?><p class="error-text"><?= e($e) ?></p><?php endif ?>
     <div x-show="scanning" x-cloak class="rounded-lg bg-brand-50 p-3 text-sm text-brand-900" role="status">
       Leyendo tu credencial… <span x-text="progress + '%'"></span>

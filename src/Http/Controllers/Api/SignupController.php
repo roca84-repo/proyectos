@@ -35,7 +35,7 @@ final class SignupController extends Controller
         $r->headers['X-Robots-Tag'] = 'noindex';
         // Vista previa de las fotos (blob:/data:) y el lector de credenciales (Web Worker y WebAssembly del propio sitio).
         $r->headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-            . "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
+            . "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
         return $r;
     }
 
