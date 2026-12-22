@@ -222,6 +222,31 @@ try {
             $out($r['ok'] ? "Bitácora íntegra ({$r['checked']} registros)." : "¡ALTERADA! Falla en el registro {$r['broken_at']}.");
             exit($r['ok'] ? 0 : 2);
 
+        case 'org:purge':
+            // Uso: org:purge "<nombre o id de la empresa>" [--yes]. Sin --yes solo muestra lo que se borraría.
+            $who = $args[0] ?? throw new RuntimeException('Indica el nombre o id de la empresa.');
+            $orgs = $db()->all('SELECT id, name FROM organizations WHERE id = ? OR name = ?', [ctype_digit($who) ? (int) $who : 0, $who]);
+            if (count($orgs) !== 1) {
+                throw new RuntimeException("No encontré una sola empresa con «{$who}».");
+            }
+            $org = $orgs[0];
+            $purge = new \App\Console\OrgPurge($db(), $out);
+            $out("Empresa: {$org['name']} (id {$org['id']})");
+            if (!in_array('--yes', $args, true)) {
+                foreach (array_filter($purge->counts((int) $org['id'])) as $t => $n) {
+                    $out(sprintf('  %-24s %d', $t, $n));
+                }
+                $out('Vista previa: no se borró nada. Agrega --yes para borrar.');
+                break;
+            }
+            $done = $purge->run((int) $org['id']);
+            foreach ($done as $t => $n) {
+                $out(sprintf('  %-28s %d', $t, $n));
+            }
+            $app->make(AuditLogger::class)->log('organization.data_purged', 'organization', (int) $org['id'], null, $done, (int) $org['id'], null, null, 'console');
+            $out('Listo: se conservaron socios, usuarios y configuración.');
+            break;
+
         case 'cache:clear':
             @unlink($base . '/storage/cache/classmap.php');
             $out('Caché limpia.');
@@ -241,6 +266,7 @@ try {
   queue:work [seg]        Procesa la cola
   subscriptions:expire    Vencimientos de suscripciones SaaS
   audit:verify            Verifica la integridad de la bitácora
+  org:purge empresa [--yes] Borra la operación de una empresa (conserva socios, usuarios y configuración)
   cache:clear             Limpia la caché de clases");
     }
 } catch (Throwable $e) {

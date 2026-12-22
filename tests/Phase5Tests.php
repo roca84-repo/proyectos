@@ -758,3 +758,32 @@ final class CatalogImportTest extends Phase5Case
         $this->assertTrue(str_contains($page, 'Resultado') && (bool) preg_match('/[23] nuevos/', $page), 'Resumen de la importación de productos: ' . preg_replace('/\s+/', ' ', substr(strip_tags($page), (int) strpos(strip_tags($page), 'Resultado'), 400)));
     }
 }
+
+final class OrgPurgeTest extends Phase5Case
+{
+    public function testPurgesOneOrganizationKeepingMembersUsersAndConfig(): void
+    {
+        $this->setup5();
+        $a = Fixtures::$f['orgA'];
+        $b = Fixtures::$f['orgB'];
+        $count = fn (string $t, int $org) => (int) $this->db->value("SELECT COUNT(*) FROM `$t` WHERE organization_id = ?", [$org]);
+        $this->assertTrue($count('payments', $a) > 0 && $count('member_memberships', $a) > 0, 'Hay datos que borrar');
+        $keep = ['members', 'users', 'branches', 'membership_plans', 'payment_methods', 'roles'];
+        $before = array_map(fn ($t) => $count($t, $a), array_combine($keep, $keep));
+        $bBefore = $count('payments', $b) + $count('member_memberships', $b);
+        $names = fn () => $this->db->all("SELECT trigger_name AS n, action_statement AS s FROM information_schema.triggers WHERE trigger_schema = DATABASE() ORDER BY trigger_name");
+        $trigBefore = $names();
+        $log = [];
+        $purge = new \App\Console\OrgPurge($this->db, function (string $m) use (&$log) { $log[] = $m; });
+        $purge->run($a);
+        foreach (\App\Console\OrgPurge::TABLES as $t) {
+            $this->assertSame(0, $count($t, $a), "Sin renglones en $t");
+        }
+        foreach ($keep as $t) {
+            $this->assertSame($before[$t], $count($t, $a), "Se conserva $t");
+        }
+        $this->assertSame($bBefore, $count('payments', $b) + $count('member_memberships', $b), 'La otra empresa no se toca');
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM members WHERE organization_id = ? AND status = 'active'", [$a]), 'Ningún socio queda vigente');
+        $this->assertSame($trigBefore, $names(), 'Protecciones restauradas tal cual: ' . implode(' | ', $log));
+    }
+}
