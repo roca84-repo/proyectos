@@ -247,6 +247,22 @@ try {
             $out('Listo: se conservaron socios, usuarios y configuración.');
             break;
 
+        case 'sociko:memberships':
+            // Uso: sociko:memberships "<empresa>" <archivo.json> [--yes]. Sin --yes solo muestra lo que haría.
+            [$who, $file] = [$args[0] ?? '', $args[1] ?? ''];
+            $orgs = $db()->all('SELECT id, name FROM organizations WHERE id = ? OR name = ?', [ctype_digit($who) ? (int) $who : 0, $who]);
+            if (count($orgs) !== 1 || !is_file($file)) {
+                throw new RuntimeException('Uso: sociko:memberships "<empresa>" <archivo.json> [--yes]');
+            }
+            $write = in_array('--yes', $args, true);
+            $r = (new \App\Console\SocikoMemberships($db(), $out))->run((int) $orgs[0]['id'], json_decode((string) file_get_contents($file), true) ?: [], $write);
+            $out("Empresa: {$orgs[0]['name']}" . ($write ? '' : ' (vista previa: no se guardó nada; agrega --yes)'));
+            $out('Planes nuevos: ' . (implode(', ', $r['plans_created']) ?: 'ninguno'));
+            $out("Membresías nuevas: {$r['created']} · ya existían: {$r['existing']} · socios con membresía: {$r['members']}");
+            $out('Sin membresía en Sociko: ' . (implode(', ', $r['without']) ?: 'ninguno'));
+            $out('No encontrados en GYM CONTROL: ' . (implode(', ', $r['missing']) ?: 'ninguno'));
+            break;
+
         case 'cache:clear':
             @unlink($base . '/storage/cache/classmap.php');
             $out('Caché limpia.');
@@ -267,6 +283,7 @@ try {
   subscriptions:expire    Vencimientos de suscripciones SaaS
   audit:verify            Verifica la integridad de la bitácora
   org:purge empresa [--yes] Borra la operación de una empresa (conserva socios, usuarios y configuración)
+  sociko:memberships empresa archivo [--yes] Migra planes y membresías desde Sociko
   cache:clear             Limpia la caché de clases");
     }
 } catch (Throwable $e) {

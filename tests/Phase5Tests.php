@@ -787,3 +787,36 @@ final class OrgPurgeTest extends Phase5Case
         $this->assertSame($trigBefore, $names(), 'Protecciones restauradas tal cual: ' . implode(' | ', $log));
     }
 }
+
+final class SocikoMembershipsTest extends Phase5Case
+{
+    public function testImportsPlansAndMembershipsRespectingDates(): void
+    {
+        $this->setup5();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $abel = $this->member($a, 'Abel', 'Lazo Sk');
+        $emili = $this->member($a, 'Emili', 'Ramirez Sk');
+        $data = [
+            ['name' => 'Abel  lazo sk', 'memberships' => [['plan' => 'Semanal', 'starts_on' => '2026-12-15', 'ends_on' => '2099-12-21', 'source' => 'venta', 'sociko' => 'Semanal 15 dic — 21 dic $150']]],
+            ['name' => 'Emili Ramírez Sk', 'memberships' => [
+                ['plan' => 'Mensual', 'starts_on' => '2026-10-11', 'ends_on' => '2026-11-10', 'source' => 'migrado', 'sociko' => 'x'],
+                ['plan' => 'Estudiante', 'starts_on' => '2026-11-11', 'ends_on' => '2099-01-10', 'source' => 'venta', 'sociko' => 'y']]],
+            ['name' => 'Nadie Aqui', 'memberships' => [['plan' => 'Mensual', 'starts_on' => '2026-01-01', 'ends_on' => '2026-01-31', 'source' => 'venta', 'sociko' => 'z']]],
+        ];
+        $svc = new \App\Console\SocikoMemberships($this->db, fn () => null);
+        $preview = $svc->run($org, $data, false);
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM member_memberships WHERE member_id IN (?, ?)', [$abel, $emili]), 'La vista previa no guarda');
+        $this->assertSame(3, $preview['created'], 'Vista previa cuenta 3');
+        $r = $svc->run($org, $data, true);
+        $this->assertSame(['Nadie Aqui'], $r['missing'], 'Reporta el socio que no existe');
+        $mm = $this->db->one('SELECT * FROM member_memberships WHERE member_id = ?', [$abel]);
+        $this->assertSame(['2026-12-15', '2099-12-21', 'active'], [$mm['starts_on'], $mm['ends_on'], $mm['status']], 'Respeta inicio y vigencia');
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM receivables WHERE member_id IN (?, ?)', [$abel, $emili]), 'Sin cargos');
+        $this->assertSame('expired', $this->db->value("SELECT status FROM member_memberships WHERE member_id = ? AND starts_on = '2026-10-11'", [$emili]), 'Historial vencido');
+        $this->assertSame('active', $this->db->value('SELECT status FROM members WHERE id = ?', [$emili]), 'Socio vigente');
+        $again = $svc->run($org, $data, true);
+        $this->assertSame([0, 3], [$again['created'], $again['existing']], 'Idempotente');
+        $this->assertSame('weekly', $this->db->value("SELECT duration_type FROM membership_plans WHERE organization_id = ? AND name = 'Semanal'", [$org]), 'Plan Semanal creado');
+    }
+}
