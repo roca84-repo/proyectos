@@ -691,3 +691,70 @@ final class GrowthTest extends Phase5Case
         $this->assertStatus(403, $this->as('recep@a.test')->get('/app/loyalty'), 'Recepción no administra fidelización');
     }
 }
+
+final class CatalogImportTest extends Phase5Case
+{
+    private ?\Tests\Client $c = null;
+
+    private function upload(string $kind, string $csv, array $extra = []): \App\Core\Response
+    {
+        $a = $this->c ??= $this->owner('a');
+        $f = tempnam(sys_get_temp_dir(), 'cat');
+        file_put_contents($f, "\xEF\xBB\xBF" . $csv);
+        return $a->post('/app/catalogs/import?kind=' . $kind, $extra, ['file' => ['name' => 'c.csv', 'type' => 'text/csv', 'tmp_name' => $f, 'error' => 0, 'size' => filesize($f)]]);
+    }
+
+    public function testImportsCategoriesWithoutDuplicates(): void
+    {
+        $this->setup5();
+        $org = Fixtures::$f['orgA'];
+        $this->upload('product_categories', "Categoría\nSuplementos Import\n  suplementos   import \nBebidas Import\n\nBebidas import\n");
+        $this->assertSame(2, (int) $this->db->value("SELECT COUNT(*) FROM product_categories WHERE organization_id = ? AND name LIKE '%Import'", [$org]), 'Sin duplicados por mayúsculas o espacios');
+        $page = $this->c->get('/app/catalogs/import?kind=product_categories')->body;
+        $this->assertTrue(str_contains($page, '2 nuevos') && str_contains($page, '2 omitidos'), 'Resumen con filas repetidas omitidas: ' . substr(strip_tags($page), (int) strpos(strip_tags($page), 'Resultado'), 300));
+        $this->upload('product_categories', "Nombre\nSuplementos Import\nAccesorios Import\n");
+        $page = $this->c->get('/app/catalogs/import?kind=product_categories')->body;
+        $this->assertTrue(str_contains($page, '1 nuevos') && str_contains($page, '1 ya existían'), 'Las existentes no se duplican');
+        $this->upload('expense_categories', "categoria\nRenta Import\nLuz Import\n");
+        $this->assertSame(2, (int) $this->db->value("SELECT COUNT(*) FROM expense_categories WHERE organization_id = ? AND name LIKE '%Import'", [$org]), 'Categorías de gastos');
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM expense_categories WHERE organization_id <> ? AND name LIKE '%Import'", [$org]), 'Solo en la empresa activa');
+    }
+
+    public function testImportsSuppliersAndUpdates(): void
+    {
+        $this->setup5();
+        $org = Fixtures::$f['orgA'];
+        $this->upload('suppliers', "Proveedor,RFC,Teléfono\nProv Uno SA,PUN150312AB1,+52 993 123 4567\nProv Dos,XX,\nProv Tres,,123\nProv Cuatro,,\n");
+        $one = $this->db->one("SELECT * FROM suppliers WHERE organization_id = ? AND name = 'Prov Uno SA'", [$org]);
+        $this->assertSame(['PUN150312AB1', '9931234567'], [$one['rfc'], $one['phone']], 'RFC y teléfono normalizados');
+        $this->assertSame(null, $this->db->value("SELECT id FROM suppliers WHERE name IN ('Prov Dos','Prov Tres')"), 'RFC o teléfono inválidos se omiten');
+        $this->upload('suppliers', "proveedor,telefono\nProv Cuatro,9930000000\n");
+        $this->assertSame(null, $this->db->value("SELECT phone FROM suppliers WHERE name = 'Prov Cuatro'"), 'Sin marcar «actualizar» no cambia');
+        $this->upload('suppliers', "proveedor,telefono\nProv Cuatro,9930000000\nProv Uno SA,\n", ['update' => '1']);
+        $this->assertSame('9930000000', $this->db->value("SELECT phone FROM suppliers WHERE name = 'Prov Cuatro'"), 'Actualiza el teléfono');
+        $this->assertSame('PUN150312AB1', $this->db->value("SELECT rfc FROM suppliers WHERE name = 'Prov Uno SA'"), 'Las celdas vacías no borran');
+        $tpl = $this->c->get('/app/catalogs/import/template?kind=suppliers');
+        $this->assertSame(200, $tpl->status, 'Plantilla de proveedores');
+        $x = tempnam(sys_get_temp_dir(), 'tpl');
+        file_put_contents($x, $tpl->body);
+        $this->c->post('/app/catalogs/import?kind=suppliers', [], ['file' => ['name' => 'p.xlsx', 'type' => 'application/octet-stream', 'tmp_name' => $x, 'error' => 0, 'size' => filesize($x)]]);
+        $this->assertSame('DSS150312AB1', $this->db->value("SELECT rfc FROM suppliers WHERE organization_id = ? AND name = 'Distribuidora de Suplementos del Sureste'", [$org]), 'La plantilla en Excel se importa tal cual');
+        $this->assertSame(404, $this->c->get('/app/catalogs/import?kind=otra')->status, 'Tipo desconocido');
+    }
+
+    public function testImportsProductsFromTheExcelTemplate(): void
+    {
+        $this->setup5();
+        $this->c ??= $this->owner('a');
+        $tpl = $this->c->get('/app/products/import/template');
+        $this->assertSame(200, $tpl->status, 'Plantilla de productos');
+        $x = tempnam(sys_get_temp_dir(), 'tpl');
+        file_put_contents($x, $tpl->body);
+        $this->c->post('/app/products/import', [], ['file' => ['name' => 'p.xlsx', 'type' => 'application/octet-stream', 'tmp_name' => $x, 'error' => 0, 'size' => filesize($x)]]);
+        $org = Fixtures::$f['orgA'];
+        $p = $this->db->one("SELECT p.*, c.name AS cat FROM products p LEFT JOIN product_categories c ON c.id = p.category_id WHERE p.organization_id = ? AND p.sku = 'PROT-001'", [$org]);
+        $this->assertSame(['Proteína whey 2 lb', '690.00', '450.00', 'Suplementos'], [$p['name'] ?? null, $p['price'] ?? null, $p['cost'] ?? null, $p['cat'] ?? null], 'Producto creado desde la plantilla con su categoría');
+        $page = $this->c->get('/app/products/import')->body;
+        $this->assertTrue(str_contains($page, 'Resultado') && (bool) preg_match('/[23] nuevos/', $page), 'Resumen de la importación de productos: ' . preg_replace('/\s+/', ' ', substr(strip_tags($page), (int) strpos(strip_tags($page), 'Resultado'), 400)));
+    }
+}

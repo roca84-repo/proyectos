@@ -154,6 +154,166 @@ final class InventoryService
         });
     }
 
+    // ---------- Importación desde Excel ----------
+
+    /** Columnas de la plantilla; las mismas que exporta el listado de productos, así un archivo exportado se puede volver a importar. */
+    public const IMPORT_COLUMNS = ['SKU', 'Código de barras', 'Producto', 'Categoría', 'Descripción', 'Costo', 'Precio', 'Controlar inventario', 'Existencia', 'Mínimo'];
+
+    private const IMPORT_ALIASES = [
+        'sku' => 'sku', 'clave' => 'sku', 'codigo_interno' => 'sku',
+        'codigo_de_barras' => 'barcode', 'codigo_barras' => 'barcode', 'barcode' => 'barcode', 'ean' => 'barcode', 'upc' => 'barcode',
+        'producto' => 'name', 'nombre' => 'name', 'nombre_del_producto' => 'name', 'articulo' => 'name',
+        'categoria' => 'category', 'descripcion' => 'description',
+        'costo' => 'cost', 'costo_unitario' => 'cost', 'precio' => 'price', 'precio_de_venta' => 'price', 'precio_venta' => 'price',
+        'controlar_inventario' => 'track_stock', 'inventario' => 'track_stock', 'controla_inventario' => 'track_stock',
+        'existencia' => 'stock', 'existencia_inicial' => 'stock', 'cantidad' => 'stock', 'stock' => 'stock',
+        'minimo' => 'min_stock', 'existencia_minima' => 'min_stock', 'stock_minimo' => 'min_stock',
+        'estado' => 'status',
+    ];
+
+    private const IMPORT_LABELS = ['sku' => 'SKU', 'barcode' => 'Código de barras', 'name' => 'Producto', 'description' => 'Descripción',
+        'cost' => 'Costo', 'price' => 'Precio', 'min_stock' => 'Mínimo', 'initial_stock' => 'Existencia', 'category_id' => 'Categoría', 'status' => 'Estado'];
+
+    /**
+     * Da de alta (o actualiza, si se pide) productos a partir de las filas de una hoja. La primera fila son los encabezados.
+     * La existencia solo se carga en productos nuevos que controlan inventario, en la sucursal activa.
+     * @param list<list<string>> $rows
+     * @return array{created:int, updated:int, skipped:array<int,string>, categories:int}
+     */
+    public function importProducts(array $rows, bool $updateExisting): array
+    {
+        $map = [];
+        foreach (array_shift($rows) ?? [] as $i => $h) {
+            $k = $this->normalizeHeader((string) $h);
+            if (isset(self::IMPORT_ALIASES[$k]) && !in_array(self::IMPORT_ALIASES[$k], $map, true)) {
+                $map[$i] = self::IMPORT_ALIASES[$k];
+            }
+        }
+        if (!in_array('name', $map, true) || !in_array('price', $map, true)) {
+            throw new \DomainException('El archivo debe tener al menos las columnas «Producto» y «Precio». Descarga la plantilla.');
+        }
+        $branch = null;
+        $validator = app()->make(\App\Core\Validator::class);
+        $cats = [];
+        foreach ($this->categories() as $c) {
+            $cats[mb_strtolower(trim($c['name']))] = (int) $c['id'];
+        }
+        $newCats = 0;
+        $created = $updated = 0;
+        $skipped = [];
+        $seen = [];
+        foreach ($rows as $n => $row) {
+            $line = $n + 2;
+            $r = [];
+            foreach ($map as $i => $field) {
+                $r[$field] = trim((string) ($row[$i] ?? ''));
+            }
+            if (implode('', $r) === '') {
+                continue;
+            }
+            if ($created + $updated + count($skipped) >= 5000) {
+                $skipped[$line] = 'Máximo 5,000 productos por archivo.';
+                break;
+            }
+            try {
+                $sku = strtoupper((string) ($r['sku'] ?? ''));
+                if ($sku !== '' && isset($seen[$sku])) {
+                    throw new \DomainException("El SKU $sku se repite en la fila {$seen[$sku]}.");
+                }
+                $existing = $sku !== '' ? $this->t->one('SELECT * FROM products WHERE organization_id = :org AND sku = :s', ['s' => $sku]) : null;
+                if ($existing && !$updateExisting) {
+                    throw new \DomainException("Ya existe el producto con SKU $sku (marca «Actualizar existentes» para cambiarlo).");
+                }
+                $catId = null;
+                if (($r['category'] ?? '') !== '') {
+                    $key = mb_strtolower($r['category']);
+                    if (!isset($cats[$key])) {
+                        $cats[$key] = $this->saveCategory(null, mb_substr($r['category'], 0, 80));
+                        $newCats++;
+                    }
+                    $catId = $cats[$key];
+                }
+                $input = $existing ? ['sku' => $existing['sku'], 'barcode' => (string) $existing['barcode'], 'name' => $existing['name'],
+                    'description' => (string) $existing['description'], 'category_id' => $existing['category_id'], 'cost' => $existing['cost'],
+                    'price' => $existing['price'], 'min_stock' => $existing['min_stock'], 'track_stock' => $existing['track_stock'] ? '1' : null,
+                    'status' => $existing['status']] : ['sku' => $sku ?: $this->nextSku(), 'track_stock' => '1', 'status' => 'active'];
+                foreach (['barcode', 'name', 'description'] as $k) {
+                    if (array_key_exists($k, $r) && ($r[$k] !== '' || !$existing)) {
+                        $input[$k] = $r[$k];
+                    }
+                }
+                if (array_key_exists('category', $r) && ($catId || !$existing)) {
+                    $input['category_id'] = $catId;
+                }
+                foreach (['cost', 'price'] as $k) {
+                    if (($r[$k] ?? '') !== '') {
+                        $input[$k] = $this->importNumber($r[$k]);
+                    }
+                }
+                if (($r['min_stock'] ?? '') !== '') {
+                    $input['min_stock'] = $this->importNumber($r['min_stock']);
+                }
+                if (($r['track_stock'] ?? '') !== '') {
+                    $input['track_stock'] = $this->importBool($r['track_stock']) ? '1' : null;
+                }
+                if (($r['status'] ?? '') !== '') {
+                    $input['status'] = preg_match('/^(inactiv|baja|no)/i', $r['status']) ? 'inactive' : 'active';
+                }
+                if (!$existing && ($r['stock'] ?? '') !== '' && $input['track_stock']) {
+                    $input['initial_stock'] = $this->importNumber($r['stock']);
+                    if ((float) $input['initial_stock'] > 0) {
+                        $branch ??= $this->branch();
+                    }
+                }
+                $d = $validator->validate($input, ['sku' => 'required|max:40|regex:/^[A-Za-z0-9._-]+$/', 'barcode' => 'nullable|max:64|regex:/^[A-Za-z0-9._-]+$/',
+                    'name' => 'required|max:150', 'description' => 'nullable|max:500', 'category_id' => 'nullable|int', 'cost' => 'nullable|numeric|min:0|max:9999999',
+                    'price' => 'required|numeric|min:0|max:9999999', 'min_stock' => 'nullable|int|min:0|max:100000', 'track_stock' => 'nullable|in:1',
+                    'status' => 'nullable|in:active,inactive', 'initial_stock' => 'nullable|int|min:0|max:100000']);
+                $this->saveProduct($existing ? (int) $existing['id'] : null, $d);
+                $existing ? $updated++ : $created++;
+                $seen[strtoupper((string) $d['sku'])] = $line;
+            } catch (\App\Core\ValidationException $e) {
+                $skipped[$line] = implode(' ', array_map(fn ($k, $v) => (self::IMPORT_LABELS[$k] ?? $k) . ': ' . $v, array_keys($e->errors), $e->errors));
+            } catch (\DomainException $e) {
+                $skipped[$line] = $e->getMessage();
+            }
+        }
+        app()->audit()->log('products.imported', 'product', null, null, ['created' => $created, 'updated' => $updated, 'skipped' => count($skipped)]);
+        return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'categories' => $newCats];
+    }
+
+    private function normalizeHeader(string $h): string
+    {
+        $h = mb_strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', $h)));
+        $h = strtr($h, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        return trim(preg_replace('/[^a-z0-9]+/', '_', $h), '_');
+    }
+
+    private function importNumber(string $v): string
+    {
+        $v = str_replace(['$', ' ', 'MXN', 'mxn'], '', $v);
+        if (preg_match('/^\d{1,3}(\.\d{3})+,\d+$/', $v)) {
+            $v = str_replace(['.', ','], ['', '.'], $v);
+        } else {
+            $v = str_replace(',', '', $v);
+        }
+        return $v;
+    }
+
+    private function importBool(string $v): bool
+    {
+        return !preg_match('/^(no|n|0|false|falso)$/i', trim($v));
+    }
+
+    private function nextSku(): string
+    {
+        $n = (int) $this->t->value("SELECT COUNT(*) FROM products WHERE organization_id = :org") + 1;
+        do {
+            $sku = sprintf('PRD-%05d', $n++);
+        } while ($this->t->value('SELECT id FROM products WHERE organization_id = :org AND sku = :s', ['s' => $sku]));
+        return $sku;
+    }
+
     public function setBranchMin(int $productId, int $branchId, ?int $min): void
     {
         $this->t->findOrFail('products', $productId);

@@ -117,6 +117,7 @@ function gym_bootstrap(string $base, array $overrides = []): App
         $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class)));
     $app->bind(\App\Domain\Pos\PosService::class, fn (App $a) => new \App\Domain\Pos\PosService($a->make(Database::class), $a->make(TenantDb::class),
         $a->make(\App\Domain\Tenancy\Sequence::class), $a->make(\App\Domain\Cash\CashService::class), $a->make(\App\Domain\Inventory\InventoryService::class)));
+    $app->bind(\App\Domain\Catalogs\CatalogImportService::class, fn (App $a) => new \App\Domain\Catalogs\CatalogImportService($a->make(TenantDb::class)));
     $app->bind(\App\Support\HttpClient::class, fn () => new \App\Support\HttpClient());
     $app->bind(\App\Domain\Integrations\IntegrationService::class, fn (App $a) => new \App\Domain\Integrations\IntegrationService($a->make(Database::class), $a->make(Crypto::class)));
     $app->bind(\App\Domain\Messaging\WhatsApp::class, fn (App $a) => new \App\Domain\Messaging\WhatsApp($a->make(\App\Support\HttpClient::class)));

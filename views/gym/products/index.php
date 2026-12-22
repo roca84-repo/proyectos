@@ -10,6 +10,7 @@ $query = http_build_query(array_filter(['q' => $f['q'], 'category' => $f['catego
   <div class="flex flex-wrap gap-2">
     <?php if (can('inventory.export') && $rows): ?><a class="btn btn-secondary" href="<?= e(url('/app/products?' . $query . '&export=1')) ?>"><?= icon('download', 'h-4 w-4') ?> Excel</a><?php endif ?>
     <a class="btn btn-secondary" href="<?= e(url('/app/inventory')) ?>">Inventario</a>
+    <?php if (can('inventory.create')): ?><a class="btn btn-secondary" href="<?= e(url('/app/products/import')) ?>"><?= icon('upload', 'h-4 w-4') ?> Importar</a><?php endif ?>
     <?php if (can('inventory.create')): ?><a class="btn btn-primary" href="<?= e(url('/app/products/create')) ?>"><?= icon('plus', 'h-4 w-4') ?> Nuevo producto</a><?php endif ?>
   </div>
 </div>
@@ -52,6 +53,7 @@ $query = http_build_query(array_filter(['q' => $f['q'], 'category' => $f['catego
       <?php if (can('inventory.update')): ?>
       <form method="post" action="<?= e(url('/app/products/categories')) ?>" class="mt-3 space-y-2"><?= csrf_field() ?>
         <input name="name" class="input" placeholder="Nueva categoría" maxlength="80" required aria-label="Nueva categoría"><button class="btn btn-secondary w-full">Agregar categoría</button></form>
+      <a class="link mt-2 inline-flex items-center gap-1 text-sm" href="<?= e(url('/app/catalogs/import?kind=product_categories')) ?>"><?= icon('upload', 'h-4 w-4') ?> Importar categorías desde Excel</a>
       <?php endif ?>
     </div>
   </aside>

@@ -183,6 +183,12 @@ return function (Router $r): void {
             $r->get('/pos/sales/{id}/ticket', [Gym\PosController::class, 'ticket'], ['can:pos.view']);
             $r->post('/pos/sales/{id}/return', [Gym\PosController::class, 'refund'], ['can:pos.cancel']);
             $r->get('/products', [Gym\ProductController::class, 'index'], ['can:inventory.view']);
+            $r->get('/catalogs/import', [Gym\CatalogController::class, 'importForm']);
+            $r->post('/catalogs/import', [Gym\CatalogController::class, 'import']);
+            $r->get('/catalogs/import/template', [Gym\CatalogController::class, 'template']);
+            $r->get('/products/import', [Gym\ProductController::class, 'importForm'], ['can:inventory.create']);
+            $r->post('/products/import', [Gym\ProductController::class, 'import'], ['can:inventory.create']);
+            $r->get('/products/import/template', [Gym\ProductController::class, 'template'], ['can:inventory.create']);
             $r->get('/products/create', [Gym\ProductController::class, 'create'], ['can:inventory.create']);
             $r->post('/products', [Gym\ProductController::class, 'store'], ['can:inventory.create']);
             $r->post('/products/categories', [Gym\ProductController::class, 'category'], ['can:inventory.update']);

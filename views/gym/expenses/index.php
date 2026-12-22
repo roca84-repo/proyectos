@@ -54,6 +54,9 @@ $total = array_sum(array_map(fn ($e) => $e['status'] === 'active' ? (float) $e['
       <?= ui_field('name', 'Nombre', '', ['required' => true]) ?>
       <div x-show="kind === 'supplier'" x-cloak class="grid gap-3 sm:grid-cols-2"><?= ui_field('rfc', 'RFC', '') ?><?= ui_field('phone', 'Teléfono', '') ?></div>
       <button class="btn btn-secondary w-full">Agregar</button>
+      <p class="text-sm">¿Tienes muchos? Impórtalos desde Excel:
+        <a class="link" href="<?= e(url('/app/catalogs/import?kind=expense_categories')) ?>">categorías</a> ·
+        <a class="link" href="<?= e(url('/app/catalogs/import?kind=suppliers')) ?>">proveedores</a></p>
     </form>
   </div>
   <?php endif ?>

@@ -135,6 +135,36 @@ final class ProductController extends GymController
             'low' => $branch ? $this->inv()->lowStockCount($branch) : 0]);
     }
 
+    public function importForm(Request $r): Response
+    {
+        return view('gym/products/import', ['result' => session()->getFlash('import_result'), 'branch' => tenant()->branchId()]);
+    }
+
+    public function import(Request $r): Response
+    {
+        $d = $this->validate($r, ['update' => 'nullable|in:1']);
+        $f = $r->files['file'] ?? null;
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > \App\Support\SheetReader::MAX_BYTES) {
+            throw new \DomainException('Selecciona un archivo de Excel (.xlsx) o CSV de hasta 5 MB.');
+        }
+        $ext = strtolower(pathinfo((string) $f['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['xlsx', 'csv', 'xls'], true)) {
+            throw new \DomainException('El archivo debe ser de Excel (.xlsx) o CSV.');
+        }
+        $rows = \App\Support\SheetReader::read($f['tmp_name'], (string) $f['name']);
+        session()->flash('import_result', $this->inv()->importProducts($rows, !empty($d['update'])));
+        return redirect('/app/products/import');
+    }
+
+    public function template(Request $r): Response
+    {
+        return $this->sheet('plantilla-productos.xlsx', InventoryService::IMPORT_COLUMNS, [
+            ['PROT-001', '7501234567890', 'Proteína whey 2 lb', 'Suplementos', 'Sabor chocolate', 450, 690, 'SÍ', 10, 3],
+            ['AGUA-600', '', 'Agua natural 600 ml', 'Bebidas', '', 6, 15, 'SÍ', 48, 12],
+            ['TOALLA', '', 'Renta de toalla', 'Servicios', '', 0, 20, 'NO', '', ''],
+        ]);
+    }
+
     public function create(Request $r): Response
     {
         return view('gym/products/form', ['p' => null, 'categories' => $this->inv()->categories()]);
@@ -302,5 +332,61 @@ final class InventoryController extends GymController
         $this->inv()->cancelCount($id);
         flash('success', 'Inventario físico cancelado; no se ajustó nada.');
         return redirect('/app/inventory');
+    }
+}
+
+/** Importación desde Excel de catálogos sencillos: categorías de productos, categorías de gastos y proveedores. */
+final class CatalogController extends GymController
+{
+    private function kind(Request $r): string
+    {
+        $allowed = array_keys(array_filter(\App\Domain\Catalogs\CatalogImportService::KINDS, fn ($k) => can($k['perm'])));
+        if (!$allowed) {
+            throw new HttpException(403);
+        }
+        $kind = (string) $r->input('kind');
+        if ($kind === '') {
+            return $allowed[0];
+        }
+        if (!isset(\App\Domain\Catalogs\CatalogImportService::KINDS[$kind])) {
+            throw new HttpException(404);
+        }
+        if (!in_array($kind, $allowed, true)) {
+            throw new HttpException(403);
+        }
+        return $kind;
+    }
+
+    public function importForm(Request $r): Response
+    {
+        $kind = $this->kind($r);
+        $result = session()->getFlash('catalog_import_result');
+        return view('gym/catalogs/import', ['kind' => $kind, 'result' => $result && $result['kind'] === $kind ? $result : null,
+            'kinds' => array_filter(\App\Domain\Catalogs\CatalogImportService::KINDS, fn ($k) => can($k['perm']))]);
+    }
+
+    public function import(Request $r): Response
+    {
+        $kind = $this->kind($r);
+        $d = $this->validate($r, ['update' => 'nullable|in:1']);
+        $f = $r->files['file'] ?? null;
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > \App\Support\SheetReader::MAX_BYTES) {
+            throw new \DomainException('Selecciona un archivo de Excel (.xlsx) o CSV de hasta 5 MB.');
+        }
+        $ext = strtolower(pathinfo((string) $f['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['xlsx', 'csv', 'xls'], true)) {
+            throw new \DomainException('El archivo debe ser de Excel (.xlsx) o CSV.');
+        }
+        $rows = \App\Support\SheetReader::read($f['tmp_name'], (string) $f['name']);
+        session()->flash('catalog_import_result', $this->service(\App\Domain\Catalogs\CatalogImportService::class)->import($kind, $rows, !empty($d['update'])));
+        return redirect('/app/catalogs/import?kind=' . $kind);
+    }
+
+    public function template(Request $r): Response
+    {
+        $cfg = \App\Domain\Catalogs\CatalogImportService::KINDS[$this->kind($r)];
+        $file = ['product_categories' => 'plantilla-categorias-productos.xlsx', 'expense_categories' => 'plantilla-categorias-gastos.xlsx',
+            'suppliers' => 'plantilla-proveedores.xlsx'][$this->kind($r)];
+        return $this->sheet($file, $cfg['columns'], $cfg['examples']);
     }
 }
