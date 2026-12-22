@@ -24,7 +24,12 @@ final class SignupService
         'how_found' => 'nullable|in:recomendacion,redes,pase,google,otro', 'membership_plan_id' => 'nullable|int', 'branch_id' => 'nullable|int',
         'whatsapp_opt_in' => 'nullable|in:1', 'privacy' => 'required|in:1',
         'id_doc_type' => 'nullable|in:ine,estudiante,otra', 'curp' => 'nullable|max:18', 'ocr_fields' => 'nullable|max:2000',
+        'has_injury' => 'required|in:0,1', 'injury_notes' => 'nullable|max:500', 'join_reasons' => 'nullable|array',
     ];
+
+    /** Razones por las que se inscribe (se puede elegir más de una). */
+    public const JOIN_REASONS = ['estilo_vida' => 'Cambiar mi estilo de vida', 'bajar_peso' => 'Bajar de peso', 'masa_muscular' => 'Ganar masa muscular',
+        'prescripcion' => 'Por prescripción médica', 'invitacion' => 'Invitación de un amigo o familiar'];
 
     public const DOC_TYPES = ['ine' => 'INE', 'estudiante' => 'Credencial de estudiante', 'otra' => 'Otra identificación'];
     private const IMAGES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
@@ -61,7 +66,12 @@ final class SignupService
         }
         // Archivos: se validan antes de guardar nada; un error regresa al formulario con lo que ya escribió.
         $stored = [];
-        foreach (['photo' => 'signup-photos', 'id_doc' => 'signup-ids'] as $field => $folder) {
+        $fields = ['photo' => 'signup-photos'] + (!empty($org['signup_id_scan']) ? ['id_doc' => 'signup-ids'] : []);
+        if ((string) ($d['has_injury'] ?? '') === '1' && trim((string) ($d['injury_notes'] ?? '')) === '') {
+            throw new \App\Core\ValidationException(['injury_notes' => 'Cuéntanos qué lesión o secuela tienes.'], $d);
+        }
+        $reasons = array_values(array_intersect((array) ($d['join_reasons'] ?? []), array_keys(self::JOIN_REASONS)));
+        foreach ($fields as $field => $folder) {
             $f = $files[$field] ?? null;
             if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
                 continue;
@@ -97,6 +107,8 @@ final class SignupService
             'whatsapp_opt_in' => !empty($d['whatsapp_opt_in']) ? 1 : 0, 'privacy_accepted_at' => Database::now(),
             'ip' => mb_substr($ip, 0, 45), 'user_agent' => mb_substr($ua, 0, 255),
             'curp' => $curp ?: null, 'ocr_fields' => $ocr ? json_encode($ocr, JSON_UNESCAPED_UNICODE) : null,
+            'has_injury' => (int) $d['has_injury'], 'injury_notes' => (string) $d['has_injury'] === '1' ? mb_substr(trim((string) $d['injury_notes']), 0, 500) : null,
+            'join_reasons' => $reasons ? implode(',', $reasons) : null,
         ];
         if (isset($stored['photo'])) {
             $row['photo_path'] = $stored['photo'];
@@ -158,6 +170,8 @@ final class SignupService
         $extra = array_filter([
             'Pre-registro en línea del ' . local_date(substr($s['created_at'], 0, 10)) . '.',
             $s['plan_name'] ? 'Plan de interés: ' . $s['plan_name'] . '.' : null,
+            $s['join_reasons'] ? 'Razón por la que entró: ' . self::reasonsText($s['join_reasons']) . '.' : null,
+            $s['has_injury'] !== null ? 'Lesión o secuela que afecte su movilidad: ' . ($s['has_injury'] ? 'Sí — ' . $s['injury_notes'] : 'No') . '.' : null,
             $s['how_found'] ? 'Nos conoció por: ' . (self::HOW_FOUND[$s['how_found']] ?? $s['how_found']) . '.' : null,
             $s['health_notes'] ? 'Salud / lesiones (dicho por el socio): ' . $s['health_notes'] : null,
             $s['curp'] ? 'CURP: ' . $s['curp'] : null,
@@ -200,25 +214,31 @@ final class SignupService
         app()->audit()->log('member_signup.rejected', 'member_signup', $id, null, ['reason' => $reason]);
     }
 
-    // ---------- Configuración de la liga ----------
-
-    /** @return array{enabled:bool, key:?string} */
-    public function settings(): array
+    public static function reasonsText(?string $csv): string
     {
-        $o = $this->db->one('SELECT signup_enabled, signup_key FROM organizations WHERE id = ?', [tenant()->id()]);
-        return ['enabled' => (bool) $o['signup_enabled'], 'key' => $o['signup_key']];
+        return implode(', ', array_map(fn ($k) => self::JOIN_REASONS[$k] ?? $k, array_filter(explode(',', (string) $csv))));
     }
 
-    public function configure(bool $enabled, bool $newLink): array
+    // ---------- Configuración de la liga ----------
+
+    /** @return array{enabled:bool, key:?string, id_scan:bool} */
+    public function settings(): array
+    {
+        $o = $this->db->one('SELECT signup_enabled, signup_key, signup_id_scan FROM organizations WHERE id = ?', [tenant()->id()]);
+        return ['enabled' => (bool) $o['signup_enabled'], 'key' => $o['signup_key'], 'id_scan' => (bool) $o['signup_id_scan']];
+    }
+
+    public function configure(bool $enabled, bool $newLink, ?bool $idScan = null): array
     {
         $cur = $this->settings();
         $key = $cur['key'];
         if (!$key || $newLink) {
             $key = bin2hex(random_bytes(16));
         }
-        $this->db->update('organizations', ['signup_enabled' => $enabled ? 1 : 0, 'signup_key' => $key], ['id' => tenant()->id()]);
-        app()->audit()->log('member_signup.link_configured', 'organization', tenant()->id(), $cur, ['enabled' => $enabled, 'new_link' => $newLink]);
-        return ['enabled' => $enabled, 'key' => $key];
+        $idScan ??= $cur['id_scan'];
+        $this->db->update('organizations', ['signup_enabled' => $enabled ? 1 : 0, 'signup_key' => $key, 'signup_id_scan' => $idScan ? 1 : 0], ['id' => tenant()->id()]);
+        app()->audit()->log('member_signup.link_configured', 'organization', tenant()->id(), $cur, ['enabled' => $enabled, 'new_link' => $newLink, 'id_scan' => $idScan]);
+        return ['enabled' => $enabled, 'key' => $key, 'id_scan' => $idScan];
     }
 
     /** Ruta del archivo de una solicitud ('photo' o 'id'), solo para el personal. */

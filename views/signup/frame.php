@@ -11,7 +11,7 @@ $org = $org ?? null;
 <title><?= e($title ?? 'Registro') ?><?= $org ? ' · ' . e($org['name']) : '' ?></title>
 <?php if ($org && !empty($key)):
   $ogTitle = 'Regístrate en ' . $org['name'];
-  $ogDesc = 'Date de alta como socio de ' . $org['name'] . ' desde tu celular. Toma una foto de tu INE y llenamos tus datos; en recepción confirmamos tu alta.';
+  $ogDesc = 'Date de alta como socio de ' . $org['name'] . ' desde tu celular' . (!empty($org['signup_id_scan']) ? '. Toma una foto de tu INE y llenamos tus datos; ' : ' en 2 minutos; ') . 'en recepción confirmamos tu alta.';
   $ogImg = url('/alta/' . $key . '/og.png?v=' . App\Http\Controllers\Api\SignupController::ogVersion($org)); ?>
 <meta name="description" content="<?= e($ogDesc) ?>">
 <meta property="og:type" content="website">

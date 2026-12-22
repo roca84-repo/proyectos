@@ -15,6 +15,7 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
     <?php if (session()->getFlash('errors', [])): ?><div class="alert alert-error text-sm" role="alert">Revisa los datos marcados en rojo.</div><?php endif ?>
   </section>
 
+  <?php if (!empty($org['signup_id_scan'])): ?>
   <section class="card space-y-4">
     <div><h2 class="card-title">Tu identificación</h2>
       <p class="card-subtitle">Toma una foto del frente de tu credencial y llenamos tus datos por ti. Solo la ve el personal del gimnasio.</p></div>
@@ -74,6 +75,8 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
     <p x-show="readError" x-cloak class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700" x-text="readError" role="status"></p>
   </section>
 
+  <?php endif ?>
+
   <section class="card space-y-4">
     <h2 class="card-title">Tus datos</h2>
     <div class="grid gap-4 sm:grid-cols-2">
@@ -95,7 +98,9 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
       </div>
       <?= ui_field('whatsapp', 'WhatsApp (si es otro número)', '', ['type' => 'tel', 'inputmode' => 'tel', 'placeholder' => 'Igual que tu celular', 'wrap' => 'sm:col-span-2']) ?>
       <?= ui_field('address', 'Dirección', '', ['autocomplete' => 'street-address', 'maxlength' => 255, 'wrap' => 'sm:col-span-2']) ?>
-      <?= ui_field('curp', 'CURP', '', ['maxlength' => 18, 'autocapitalize' => 'characters', 'wrap' => 'sm:col-span-2', 'help' => 'Opcional.']) ?>
+      <?php if (!empty($org['signup_id_scan'])): ?>
+        <?= ui_field('curp', 'CURP', '', ['maxlength' => 18, 'autocapitalize' => 'characters', 'wrap' => 'sm:col-span-2', 'help' => 'Opcional.']) ?>
+      <?php endif ?>
     </div>
   </section>
 
@@ -116,21 +121,46 @@ $contact = trim(implode(' · ', array_filter([$org['phone'] ?? null, $org['email
     <div class="grid gap-4 sm:grid-cols-2">
       <?= ui_field('emergency_name', 'Contacto de emergencia', '', ['maxlength' => 150]) ?>
       <?= ui_field('emergency_phone', 'Teléfono del contacto', '', ['type' => 'tel', 'inputmode' => 'tel', 'placeholder' => '10 dígitos']) ?>
-      <?= ui_field('health_notes', '¿Alguna lesión, enfermedad o indicación médica que debamos saber?', '', ['type' => 'textarea', 'rows' => 3, 'maxlength' => 1000, 'wrap' => 'sm:col-span-2',
-          'help' => 'Opcional. Solo lo ven el personal y tus entrenadores.']) ?>
+    </div>
+  </section>
+
+  <section class="card space-y-4" x-data="{ injury: '<?= e((string) old('has_injury')) ?>' }">
+    <h2 class="card-title">Tu salud</h2>
+    <fieldset>
+      <legend class="label">¿Tienes alguna lesión, o tuviste algún accidente con alguna secuela que afecte tu movilidad? <span class="text-red-600">*</span></legend>
+      <div class="mt-1 grid grid-cols-2 gap-2 text-sm">
+        <?php foreach (['1' => 'Sí', '0' => 'No'] as $v => $l): ?>
+          <label class="flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 font-medium" :class="injury === '<?= $v ?>' ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-200'">
+            <input type="radio" name="has_injury" value="<?= $v ?>" class="sr-only" x-model="injury" required> <?= $l ?></label>
+        <?php endforeach ?>
+      </div>
+      <?php if ($e = error('has_injury')): ?><p class="error-text">Elige Sí o No.</p><?php endif ?>
+    </fieldset>
+    <div x-show="injury === '1'" x-cloak>
+      <?= ui_field('injury_notes', '¿Cuál? Cuéntanos qué te pasó y qué movimientos te cuestan', '', ['type' => 'textarea', 'rows' => 3, 'maxlength' => 500]) ?>
+    </div>
+    <?= ui_field('health_notes', '¿Alguna enfermedad o indicación médica que debamos saber?', '', ['type' => 'textarea', 'rows' => 2, 'maxlength' => 1000,
+        'help' => 'Opcional. Solo lo ven el personal y tus entrenadores.']) ?>
+  </section>
+
+  <section class="card space-y-3">
+    <h2 class="card-title">¿Por qué entraste?</h2>
+    <p class="card-subtitle">Elige las que apliquen.</p>
+    <?php $oldR = (array) old('join_reasons', []); ?>
+    <div class="grid gap-2 sm:grid-cols-2">
+      <?php foreach (App\Domain\Members\SignupService::JOIN_REASONS as $k => $l): ?>
+        <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+          <input type="checkbox" name="join_reasons[]" value="<?= $k ?>" class="checkbox" <?= in_array($k, $oldR, true) ? 'checked' : '' ?>> <?= e($l) ?></label>
+      <?php endforeach ?>
     </div>
   </section>
 
   <section class="card space-y-4">
-    <h2 class="card-title">Tu membresía</h2>
+    <h2 class="card-title">Un poco más</h2>
     <div class="grid gap-4 sm:grid-cols-2">
       <?php if (count($branches) > 1): ?>
         <?= ui_select('branch_id', 'Sucursal', array_column($branches, 'name', 'id'), null, ['required' => true, 'wrap' => 'sm:col-span-2']) ?>
       <?php else: ?><input type="hidden" name="branch_id" value="<?= (int) ($branches[0]['id'] ?? 0) ?>"><?php endif ?>
-      <?php if ($plans): ?>
-        <?= ui_select('membership_plan_id', '¿Qué plan te interesa?', array_combine(array_column($plans, 'id'), array_map(fn ($p) => $p['name'] . ' · ' . money($p['price']), $plans)),
-            null, ['placeholder' => 'Todavía no sé', 'wrap' => 'sm:col-span-2']) ?>
-      <?php endif ?>
       <?= ui_select('how_found', '¿Cómo nos conociste?', $how, null, ['placeholder' => 'Elige una opción', 'wrap' => 'sm:col-span-2']) ?>
     </div>
     <p class="text-xs text-slate-500">El pago se hace en recepción o con la liga que te enviemos al confirmar tu alta.</p>

@@ -29,7 +29,7 @@ $pending = $s['status'] === 'pending';
       <?= ui_field('emergency_phone', 'Teléfono de emergencia', $s['emergency_phone'], ['type' => 'tel']) ?>
       <?= ui_select('branch_id', 'Sucursal', array_column($branches, 'name', 'id'), $s['branch_id'], ['required' => true]) ?>
       <?= ui_field('notes', 'Observaciones', '', ['type' => 'textarea', 'rows' => 2, 'wrap' => 'sm:col-span-2',
-          'help' => 'Se agregan solas: fecha del pre-registro, plan de interés, cómo nos conoció y lo que escribió sobre su salud.']) ?>
+          'help' => 'Se agregan solas: fecha del pre-registro, por qué entró, cómo nos conoció, lesiones y lo que escribió sobre su salud.']) ?>
     </div>
     <?php if ($pending): ?>
       <?php if ($duplicates): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="allow_duplicate" value="1" class="checkbox"> Es otra persona: darla de alta de todas formas</label><?php endif ?>
@@ -64,9 +64,14 @@ $pending = $s['status'] === 'pending';
     <?php endif ?>
     <section class="card space-y-2 text-sm">
       <h2 class="card-title">Lo que nos dijo</h2>
-      <p><span class="text-slate-500">Plan de interés:</span> <?= e($s['plan_name'] ?? 'Todavía no sabe') ?></p>
+      <?php if ($s['plan_name']): ?><p><span class="text-slate-500">Plan de interés:</span> <?= e($s['plan_name']) ?></p><?php endif ?>
+      <p><span class="text-slate-500">Por qué entró:</span> <?= e($s['join_reasons'] ? App\Domain\Members\SignupService::reasonsText($s['join_reasons']) : '—') ?></p>
+      <?php if ($s['has_injury'] !== null): ?>
+        <p class="<?= $s['has_injury'] ? 'rounded-lg bg-amber-50 p-2 text-amber-900' : '' ?>"><span class="<?= $s['has_injury'] ? 'font-semibold' : 'text-slate-500' ?>">Lesión o secuela que afecta su movilidad:</span>
+          <?= $s['has_injury'] ? 'Sí — ' . e($s['injury_notes']) : 'No' ?></p>
+      <?php endif ?>
       <p><span class="text-slate-500">Nos conoció por:</span> <?= e($s['how_found'] ? ($howF[$s['how_found']] ?? $s['how_found']) : '—') ?></p>
-      <p><span class="text-slate-500">Salud / lesiones:</span> <?= e($s['health_notes'] ?: 'Nada que reportar') ?></p>
+      <p><span class="text-slate-500">Enfermedad o indicación médica:</span> <?= e($s['health_notes'] ?: 'Nada que reportar') ?></p>
       <?php if ($s['curp']): ?><p><span class="text-slate-500">CURP:</span> <span class="font-mono"><?= e($s['curp']) ?></span></p><?php endif ?>
       <p><span class="text-slate-500">Avisos por WhatsApp:</span> <?= (int) $s['whatsapp_opt_in'] ? 'Sí acepta' : 'No' ?></p>
       <p class="text-xs text-slate-500">Aceptó el aviso de privacidad el <?= e(local_dt($s['privacy_accepted_at'])) ?>.</p>

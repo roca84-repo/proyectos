@@ -63,8 +63,8 @@ final class SignupAdminController extends GymController
 
     public function settings(Request $r): Response
     {
-        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'new_link' => 'nullable|in:1']);
-        $this->svc()->configure(!empty($d['enabled']), !empty($d['new_link']));
+        $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'new_link' => 'nullable|in:1', 'id_scan' => 'nullable|in:1']);
+        $this->svc()->configure(!empty($d['enabled']), !empty($d['new_link']), !empty($d['id_scan']));
         flash('success', !empty($d['new_link']) ? 'Liga nueva generada: la anterior ya no funciona.' : (!empty($d['enabled']) ? 'Pre-registro en línea activado.' : 'Pre-registro en línea desactivado.'));
         return redirect('/app/signups');
     }

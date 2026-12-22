@@ -93,7 +93,7 @@ final class SignupController extends Controller
     public static function ogVersion(array $org): string
     {
         $logo = $org['logo_path'] ? app()->basePath . '/storage/app/private/' . $org['logo_path'] : null;
-        return substr(md5($org['name'] . '|' . ($logo && is_file($logo) ? filemtime($logo) : 0) . '|og3'), 0, 10);
+        return substr(md5($org['name'] . '|' . ($logo && is_file($logo) ? filemtime($logo) : 0) . '|' . (int) ($org['signup_id_scan'] ?? 0) . '|og4'), 0, 10);
     }
 
     /** Imagen Open Graph del pre-registro (1200×630) con el logotipo del gimnasio. */
@@ -108,7 +108,7 @@ final class SignupController extends Controller
             }
             $logo = $org['logo_path'] ? app()->basePath . '/storage/app/private/' . $org['logo_path'] : null;
             @file_put_contents($cache, \App\Support\OgImage::render($logo, ['title' => $org['name'], 'badge' => 'Registro en línea',
-                'lines' => ['Date de alta desde tu celular.', 'Toma foto a tu INE y listo.']]));
+                'lines' => !empty($org['signup_id_scan']) ? ['Date de alta desde tu celular.', 'Toma foto a tu INE y listo.'] : ['Date de alta desde tu celular', 'en menos de 2 minutos.']]));
         }
         return new Response((string) file_get_contents($cache), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }

@@ -842,7 +842,7 @@ final class SignupTest extends Phase5Case
         $ts = time() - 30;
         $sig = \App\Http\Controllers\Api\SignupController::sig($key, $ts);
         $form = ['ts' => (string) $ts, 'k' => $sig, 'first_name' => 'lucía', 'last_name' => 'MENDOZA RUIZ', 'phone' => '9931230000', 'email' => 'Lucia@Ejemplo.test',
-            'health_notes' => 'Lesión de rodilla', 'how_found' => 'redes', 'whatsapp_opt_in' => '1', 'privacy' => '1'];
+            'health_notes' => 'Lesión de rodilla', 'how_found' => 'redes', 'whatsapp_opt_in' => '1', 'privacy' => '1', 'has_injury' => '0'];
         $this->assertSame(302, $pub->post("/alta/$key", $form)->status, 'Registro enviado');
         $s = $this->db->one("SELECT * FROM member_signups WHERE organization_id = ? AND phone = '9931230000'", [$org]);
         $this->assertSame(['Lucía', 'Mendoza Ruiz', 'lucia@ejemplo.test', 'pending'], [$s['first_name'], $s['last_name'], $s['email'], $s['status']], 'Datos normalizados');
@@ -873,6 +873,33 @@ final class SignupTest extends Phase5Case
         $this->assertSame(404, $this->owner('b')->get('/app/signups/' . $s['id'])->status, 'Otra empresa no ve la solicitud');
     }
 
+    public function testQuestionsAndIdScanSwitch(): void
+    {
+        $this->setup5();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $a->post('/app/signups/settings', ['enabled' => '1']);
+        $key = (string) $this->db->value('SELECT signup_key FROM organizations WHERE id = ?', [$org]);
+        $pub = $this->client('10.30.0.31');
+        $page = $pub->get("/alta/$key")->body;
+        $this->assertTrue(!str_contains($page, 'Tu identificación') && !str_contains($page, '¿Qué plan te interesa?'), 'Sin foto de identificación ni plan de interés');
+        $this->assertTrue(str_contains($page, 'secuela que afecte tu movilidad') && str_contains($page, 'Ganar masa muscular'), 'Preguntas nuevas');
+        $ts = time() - 30;
+        $base = ['ts' => (string) $ts, 'k' => \App\Http\Controllers\Api\SignupController::sig($key, $ts), 'first_name' => 'Rosa', 'last_name' => 'Ruiz Q',
+            'phone' => '9931240001', 'privacy' => '1'];
+        $pub->post("/alta/$key", $base);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931240001'"), 'La pregunta de lesión es obligatoria');
+        $pub->post("/alta/$key", $base + ['has_injury' => '1']);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931240001'"), 'Con Sí pide el detalle');
+        $pub->post("/alta/$key", $base + ['has_injury' => '1', 'injury_notes' => 'Esguince de rodilla', 'join_reasons' => ['bajar_peso', 'invitacion', 'xx']]);
+        $s = $this->db->one("SELECT * FROM member_signups WHERE phone = '9931240001'");
+        $this->assertSame(['1', 'Esguince de rodilla', 'bajar_peso,invitacion'], [(string) $s['has_injury'], $s['injury_notes'], $s['join_reasons']], 'Lesión y razones guardadas');
+        $this->assertTrue(str_contains($a->get('/app/signups/' . $s['id'])->body, 'Invitación de un amigo o familiar'), 'Se ven en la revisión');
+        $a->post('/app/signups/' . $s['id'] . '/approve', ['first_name' => 'Rosa', 'last_name' => 'Ruiz Q', 'phone' => '9931240001', 'branch_id' => (string) $s['branch_id']]);
+        $notes = (string) $this->db->value("SELECT notes FROM members WHERE phone = '9931240001'");
+        $this->assertTrue(str_contains($notes, 'Razón por la que entró: Bajar de peso, Invitación de un amigo o familiar') && str_contains($notes, 'Sí — Esguince de rodilla'), 'Pasan a observaciones');
+    }
+
     private function jpg(): array
     {
         $im = imagecreatetruecolor(40, 30);
@@ -887,12 +914,12 @@ final class SignupTest extends Phase5Case
         $this->setup5();
         $a = $this->owner('a');
         $org = Fixtures::$f['orgA'];
-        $a->post('/app/signups/settings', ['enabled' => '1']);
+        $a->post('/app/signups/settings', ['enabled' => '1', 'id_scan' => '1']);
         $key = (string) $this->db->value('SELECT signup_key FROM organizations WHERE id = ?', [$org]);
         $pub = $this->client('10.30.0.21');
         $ts = time() - 30;
         $form = ['ts' => (string) $ts, 'k' => \App\Http\Controllers\Api\SignupController::sig($key, $ts), 'first_name' => 'Ariadna', 'last_name' => 'Perez Dagdug',
-            'phone' => '9931231111', 'privacy' => '1', 'id_doc_type' => 'ine', 'curp' => 'peda900315mtcrgr08',
+            'phone' => '9931231111', 'privacy' => '1', 'has_injury' => '0', 'id_doc_type' => 'ine', 'curp' => 'peda900315mtcrgr08',
             'ocr_fields' => json_encode(['first_name' => 'Ariadna', 'last_name' => 'Perez Dagdug', 'birth_date' => '1990-03-15', 'curp' => 'PEDA900315MTCRGR08'])];
         $page = $pub->get("/alta/$key");
         $this->assertTrue(str_contains($page->body, 'property="og:image"') && str_contains($page->body, "/alta/$key/og.png?v="), 'Etiquetas Open Graph');

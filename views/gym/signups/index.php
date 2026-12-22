@@ -25,6 +25,7 @@ $howF = App\Domain\Members\SignupService::HOW_FOUND;
         <tr>
           <td><p class="font-semibold"><?= e($s['first_name'] . ' ' . $s['last_name']) ?></p>
             <p class="text-xs text-slate-500"><?= e($s['email'] ?? '') ?><?= count($rows) && $s['how_found'] ? ($s['email'] ? ' · ' : '') . e($howF[$s['how_found']] ?? '') : '' ?></p>
+            <?php if (!empty($s['has_injury'])): ?><p class="mt-1"><?= ui_badge('Lesión o secuela', 'yellow') ?></p><?php endif ?>
             <?php if ($s['photo_path'] || $s['id_doc_path']): ?><p class="mt-1 flex gap-1"><?= $s['photo_path'] ? ui_badge('Con foto', 'blue') : '' ?><?= $s['id_doc_path'] ? ui_badge(\App\Domain\Members\SignupService::DOC_TYPES[$s['id_doc_type']] ?? 'Identificación', 'blue') : '' ?></p><?php endif ?>
             <?php if ($s['status'] === 'rejected'): ?><p class="text-xs text-red-700">Rechazado: <?= e($s['reject_reason']) ?></p><?php endif ?></td>
           <td><?= e($s['phone']) ?></td>
@@ -57,6 +58,8 @@ $howF = App\Domain\Members\SignupService::HOW_FOUND;
       <?php if (can('settings.update')): ?>
         <form method="post" action="<?= e(url('/app/signups/settings')) ?>" class="space-y-3" data-loading><?= csrf_field() ?>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" value="1" class="checkbox" <?= $link['enabled'] ? 'checked' : '' ?>> Recibir registros en línea</label>
+          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="id_scan" value="1" class="checkbox mt-0.5" <?= !empty($link['id_scan']) ? 'checked' : '' ?>>
+            <span>Pedir foto de la identificación <span class="block text-xs text-slate-500">INE o credencial de estudiante; se leen sus datos para llenar el formulario.</span></span></label>
           <?php if ($link['key']): ?><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="new_link" value="1" class="checkbox mt-0.5">
             <span>Generar liga nueva <span class="block text-xs text-slate-500">La liga y el QR anteriores dejan de funcionar.</span></span></label><?php endif ?>
           <button class="btn btn-primary w-full">Guardar</button>
