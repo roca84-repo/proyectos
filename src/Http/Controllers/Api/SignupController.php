@@ -33,6 +33,9 @@ final class SignupController extends Controller
         $r->headers['Cache-Control'] = 'no-store';
         $r->headers['Referrer-Policy'] = 'no-referrer';
         $r->headers['X-Robots-Tag'] = 'noindex';
+        // Vista previa de las fotos (blob:/data:) y el lector de credenciales (Web Worker y WebAssembly del propio sitio).
+        $r->headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+            . "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
         return $r;
     }
 
@@ -70,7 +73,7 @@ final class SignupController extends Controller
         }
         $d = $this->validate($r, SignupService::RULES);
         $lim->hit($rk, 3600);
-        $this->svc()->submit($org, $d, $r->ip(), $r->userAgent());
+        $this->svc()->submit($org, $d, $r->ip(), $r->userAgent(), $r->files);
         return redirect('/alta/' . $key . '/gracias');
     }
 

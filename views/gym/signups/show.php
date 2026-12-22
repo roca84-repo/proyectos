@@ -38,11 +38,36 @@ $pending = $s['status'] === 'pending';
   </form>
 
   <div class="space-y-6">
+    <?php $ocr = json_decode((string) ($s['ocr_fields'] ?? ''), true) ?: []; ?>
+    <?php if ($s['photo_path'] || $s['id_doc_path']): ?>
+    <section class="card space-y-3 text-sm">
+      <h2 class="card-title">Foto e identificación</h2>
+      <div class="grid grid-cols-3 gap-3">
+        <?php if ($s['photo_path']): ?>
+          <a href="<?= e(url('/app/signups/' . $s['id'] . '/archivo?tipo=foto')) ?>" target="_blank" rel="noopener" class="col-span-1">
+            <img src="<?= e(url('/app/signups/' . $s['id'] . '/archivo?tipo=foto')) ?>" alt="Foto de <?= e($s['first_name']) ?>" class="aspect-square w-full rounded-lg object-cover"></a>
+        <?php endif ?>
+        <?php if ($s['id_doc_path']): ?>
+          <a href="<?= e(url('/app/signups/' . $s['id'] . '/archivo?tipo=id')) ?>" target="_blank" rel="noopener" class="<?= $s['photo_path'] ? 'col-span-2' : 'col-span-3' ?>">
+            <img src="<?= e(url('/app/signups/' . $s['id'] . '/archivo?tipo=id')) ?>" alt="Identificación" class="w-full rounded-lg border border-slate-200 object-contain"></a>
+        <?php endif ?>
+      </div>
+      <?php if ($s['id_doc_path']): ?><p class="text-xs text-slate-500"><?= e(App\Domain\Members\SignupService::DOC_TYPES[$s['id_doc_type']] ?? 'Identificación') ?> · toca la imagen para verla completa. Compara el nombre y la fecha de nacimiento con los datos.</p><?php endif ?>
+      <?php if ($ocr): ?>
+        <div class="rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><p class="font-medium text-slate-700">Leído automáticamente de la credencial</p>
+          <?php foreach (['first_name' => 'Nombre(s)', 'last_name' => 'Apellidos', 'birth_date' => 'Nacimiento', 'curp' => 'CURP', 'address' => 'Domicilio'] as $k => $lbl): if (empty($ocr[$k])) { continue; } ?>
+            <p><?= $lbl ?>: <?= e($k === 'birth_date' ? local_date($ocr[$k]) : $ocr[$k]) ?><?= isset($s[$k]) && $s[$k] !== null && mb_strtolower((string) $s[$k]) !== mb_strtolower((string) $ocr[$k]) ? ' <span class="text-amber-700">(lo cambió)</span>' : '' ?></p>
+          <?php endforeach ?></div>
+      <?php endif ?>
+      <p class="text-xs text-slate-500">Al aprobar, la foto queda como foto del socio y la identificación en su pestaña Documentos. Si rechazas, ambas se borran.</p>
+    </section>
+    <?php endif ?>
     <section class="card space-y-2 text-sm">
       <h2 class="card-title">Lo que nos dijo</h2>
       <p><span class="text-slate-500">Plan de interés:</span> <?= e($s['plan_name'] ?? 'Todavía no sabe') ?></p>
       <p><span class="text-slate-500">Nos conoció por:</span> <?= e($s['how_found'] ? ($howF[$s['how_found']] ?? $s['how_found']) : '—') ?></p>
       <p><span class="text-slate-500">Salud / lesiones:</span> <?= e($s['health_notes'] ?: 'Nada que reportar') ?></p>
+      <?php if ($s['curp']): ?><p><span class="text-slate-500">CURP:</span> <span class="font-mono"><?= e($s['curp']) ?></span></p><?php endif ?>
       <p><span class="text-slate-500">Avisos por WhatsApp:</span> <?= (int) $s['whatsapp_opt_in'] ? 'Sí acepta' : 'No' ?></p>
       <p class="text-xs text-slate-500">Aceptó el aviso de privacidad el <?= e(local_dt($s['privacy_accepted_at'])) ?>.</p>
     </section>

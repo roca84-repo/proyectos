@@ -25,6 +25,7 @@ $howF = App\Domain\Members\SignupService::HOW_FOUND;
         <tr>
           <td><p class="font-semibold"><?= e($s['first_name'] . ' ' . $s['last_name']) ?></p>
             <p class="text-xs text-slate-500"><?= e($s['email'] ?? '') ?><?= count($rows) && $s['how_found'] ? ($s['email'] ? ' · ' : '') . e($howF[$s['how_found']] ?? '') : '' ?></p>
+            <?php if ($s['photo_path'] || $s['id_doc_path']): ?><p class="mt-1 flex gap-1"><?= $s['photo_path'] ? ui_badge('Con foto', 'blue') : '' ?><?= $s['id_doc_path'] ? ui_badge(\App\Domain\Members\SignupService::DOC_TYPES[$s['id_doc_type']] ?? 'Identificación', 'blue') : '' ?></p><?php endif ?>
             <?php if ($s['status'] === 'rejected'): ?><p class="text-xs text-red-700">Rechazado: <?= e($s['reject_reason']) ?></p><?php endif ?></td>
           <td><?= e($s['phone']) ?></td>
           <td><?= e($s['plan_name'] ?? '—') ?></td>

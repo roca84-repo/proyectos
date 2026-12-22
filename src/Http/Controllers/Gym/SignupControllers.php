@@ -53,6 +53,14 @@ final class SignupAdminController extends GymController
         return redirect('/app/signups');
     }
 
+    /** Foto o identificación de la solicitud (solo personal con permiso de alta). */
+    public function file(Request $r, int $id): Response
+    {
+        $path = $this->svc()->file($id, $r->input('tipo') === 'foto' ? 'photo' : 'id') ?? throw new \App\Core\HttpException(404);
+        return new Response((string) file_get_contents($path), 200, ['Content-Type' => (new \finfo(FILEINFO_MIME_TYPE))->file($path),
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
     public function settings(Request $r): Response
     {
         $d = $this->validate($r, ['enabled' => 'nullable|in:1', 'new_link' => 'nullable|in:1']);

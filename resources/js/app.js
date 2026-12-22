@@ -1,11 +1,54 @@
 // GYM CONTROL · comportamiento de interfaz (sin JavaScript en línea, compatible con la CSP).
 import qrcode from 'qrcode-generator';
+import { parseId, shrink, readText } from './idscan.js';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, DoughnutController, ArcElement, Tooltip, Legend } from 'chart.js';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, DoughnutController, ArcElement, Tooltip, Legend);
 
 // Estado del layout (Alpine se carga después y lee este componente).
 document.addEventListener('alpine:init', () => {
+  // Pre-registro público: foto e identificación con lectura automática de datos.
+  window.Alpine.data('signupForm', (cfg) => ({
+    docType: 'ine', idPreview: null, photoPreview: null, scanning: false, progress: 0, read: null, readError: null,
+    async setFile(input, file) {
+      const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    },
+    async onPhoto(e) {
+      const f = e.target.files[0]; if (!f) return;
+      try { const { file, canvas } = await shrink(f, 1000); await this.setFile(e.target, file); this.photoPreview = canvas.toDataURL('image/jpeg', 0.7); } catch (_) { this.photoPreview = null; }
+    },
+    async onId(e) {
+      const f = e.target.files[0]; if (!f) return;
+      this.read = null; this.readError = null;
+      let canvas;
+      try { const r = await shrink(f, 1800, 0.88); await this.setFile(e.target, r.file); canvas = r.canvas; this.idPreview = canvas.toDataURL('image/jpeg', 0.7); }
+      catch (_) { this.readError = 'No pudimos abrir la imagen. Toma la foto otra vez.'; return; }
+      if (this.docType === 'otra') return;
+      this.scanning = true; this.progress = 0;
+      try {
+        const text = await readText(canvas, cfg.ocr, (p) => { this.progress = p; });
+        const data = parseId(text, this.docType);
+        this.fill(data);
+      } catch (_) {
+        this.readError = 'No pudimos leer la credencial automáticamente. Llena tus datos a mano.';
+      } finally { this.scanning = false; }
+    },
+    fill(data) {
+      const form = this.$root;
+      const labels = { first_name: 'Nombre(s)', last_name: 'Apellidos', birth_date: 'Fecha de nacimiento', address: 'Dirección', curp: 'CURP' };
+      const got = [];
+      for (const [k, v] of Object.entries(data)) {
+        const el = form.querySelector(`[name="${k}"]`);
+        if (!el || !v) continue;
+        if (!el.value || el.dataset.auto === '1') { el.value = v; el.dataset.auto = '1'; el.classList.add('ring-2', 'ring-amber-300'); }
+        got.push(labels[k] ? `${labels[k]}: ${k === 'birth_date' ? v.split('-').reverse().join('/') : v}` : null);
+      }
+      form.querySelector('[name="ocr_fields"]').value = JSON.stringify(data);
+      this.read = got.filter(Boolean);
+      if (!this.read.length) this.readError = 'No encontramos datos en la imagen. Revisa que se vea completa y sin reflejos, o llena tus datos a mano.';
+    },
+  }));
+
   const mxn = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
   // Pantalla de cobro: total seleccionado, pago parcial/anticipo y referencia obligatoria por método.
   window.Alpine.data('cobro', (cfg) => ({

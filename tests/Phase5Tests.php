@@ -872,4 +872,56 @@ final class SignupTest extends Phase5Case
         $this->assertSame(404, $pub->get("/alta/$key")->status, 'Liga desactivada');
         $this->assertSame(404, $this->owner('b')->get('/app/signups/' . $s['id'])->status, 'Otra empresa no ve la solicitud');
     }
+
+    private function jpg(): array
+    {
+        $im = imagecreatetruecolor(40, 30);
+        imagefill($im, 0, 0, imagecolorallocate($im, 200, 50, 50));
+        $f = tempnam(sys_get_temp_dir(), 'img');
+        imagejpeg($im, $f);
+        return ['name' => 'foto.jpg', 'type' => 'image/jpeg', 'tmp_name' => $f, 'error' => 0, 'size' => filesize($f)];
+    }
+
+    public function testSignupWithPhotoAndIdIsReviewedAndMoved(): void
+    {
+        $this->setup5();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $a->post('/app/signups/settings', ['enabled' => '1']);
+        $key = (string) $this->db->value('SELECT signup_key FROM organizations WHERE id = ?', [$org]);
+        $pub = $this->client('10.30.0.21');
+        $ts = time() - 30;
+        $form = ['ts' => (string) $ts, 'k' => \App\Http\Controllers\Api\SignupController::sig($key, $ts), 'first_name' => 'Ariadna', 'last_name' => 'Perez Dagdug',
+            'phone' => '9931231111', 'privacy' => '1', 'id_doc_type' => 'ine', 'curp' => 'peda900315mtcrgr08',
+            'ocr_fields' => json_encode(['first_name' => 'Ariadna', 'last_name' => 'Perez Dagdug', 'birth_date' => '1990-03-15', 'curp' => 'PEDA900315MTCRGR08'])];
+        $page = $pub->get("/alta/$key");
+        $this->assertTrue(str_contains($page->body, 'Tu identificación') && str_contains((string) ($page->headers['Content-Security-Policy'] ?? ''), 'worker-src'), 'Formulario con identificación y lector');
+        $bad = tempnam(sys_get_temp_dir(), 'txt');
+        file_put_contents($bad, 'no soy imagen');
+        $pub->post("/alta/$key", $form, ['id_doc' => ['name' => 'x.jpg', 'type' => 'image/jpeg', 'tmp_name' => $bad, 'error' => 0, 'size' => 13]]);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931231111'"), 'Archivo inválido no guarda nada');
+        $pub->post("/alta/$key", $form, ['photo' => $this->jpg(), 'id_doc' => $this->jpg()]);
+        $s = $this->db->one("SELECT * FROM member_signups WHERE phone = '9931231111'");
+        $this->assertTrue($s && $s['photo_path'] && $s['id_doc_path'] && $s['id_doc_type'] === 'ine' && $s['curp'] === 'PEDA900315MTCRGR08', 'Foto, INE y CURP guardadas');
+        $this->assertTrue(str_starts_with($s['id_doc_path'], "signup-ids/$org/"), 'Guardada en carpeta privada de la empresa');
+        $img = $a->get('/app/signups/' . $s['id'] . '/archivo?tipo=id');
+        $this->assertSame([200, 'image/jpeg'], [$img->status, $img->headers['Content-Type'] ?? ''], 'El personal ve la identificación');
+        $this->assertSame(404, $this->owner('b')->get('/app/signups/' . $s['id'] . '/archivo?tipo=id')->status, 'Otra empresa no la ve');
+        $this->assertSame(302, $this->client('10.30.0.22')->get('/app/signups/' . $s['id'] . '/archivo?tipo=id')->status, 'Sin sesión no se ve');
+        $this->assertTrue(str_contains($a->get('/app/signups/' . $s['id'])->body, 'Leído automáticamente'), 'Revisión muestra lo leído');
+        $a->post('/app/signups/' . $s['id'] . '/approve', ['first_name' => 'Ariadna', 'last_name' => 'Pérez Dagdug', 'phone' => '9931231111', 'branch_id' => (string) $s['branch_id']]);
+        $m = $this->db->one("SELECT * FROM members WHERE phone = '9931231111'");
+        $this->assertSame($s['photo_path'], $m['photo_path'], 'La foto pasa al socio');
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM member_documents WHERE member_id = ? AND path = ?', [$m['id'], $s['id_doc_path']]), 'La INE queda en Documentos');
+        $this->assertTrue(str_contains((string) $m['notes'], 'CURP: PEDA900315MTCRGR08'), 'CURP en observaciones');
+        // Rechazo: borra archivos
+        $pub->post("/alta/$key", ['phone' => '9931232222', 'curp' => ''] + $form, ['id_doc' => $this->jpg()]);
+        $r = $this->db->one("SELECT * FROM member_signups WHERE phone = '9931232222'");
+        $abs = $this->app->basePath . '/storage/app/private/' . $r['id_doc_path'];
+        $this->assertTrue(is_file($abs), 'Archivo guardado');
+        $a->post('/app/signups/' . $r['id'] . '/reject', ['reason' => 'Prueba']);
+        $this->assertTrue(!is_file($abs) && $this->db->value('SELECT id_doc_path FROM member_signups WHERE id = ?', [$r['id']]) === null, 'Rechazar borra la identificación');
+        $pub->post("/alta/$key", ['phone' => '9931233333', 'curp' => 'NOVALIDA'] + $form);
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM member_signups WHERE phone = '9931233333'"), 'CURP inválida se rechaza');
+    }
 }

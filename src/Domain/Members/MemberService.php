@@ -217,7 +217,7 @@ final class MemberService
     }
 
     /** Guarda un archivo subido validando el tipo real. @return array{path:string,mime:string,size:int} */
-    public function storeUpload(array $file, array $allowedMimes, int $maxKb, string $folder): array
+    public function storeUpload(array $file, array $allowedMimes, int $maxKb, string $folder, ?int $orgId = null): array
     {
         if (($file['error'] ?? 1) !== UPLOAD_ERR_OK || (!is_uploaded_file($file['tmp_name']) && !app()->config('testing'))) {
             throw new \DomainException('Selecciona un archivo.');
@@ -232,7 +232,7 @@ final class MemberService
         if (str_starts_with($mime, 'image/') && @getimagesize($file['tmp_name']) === false) {
             throw new \DomainException('La imagen está dañada.');
         }
-        $rel = $folder . '/' . tenant()->id() . '/' . bin2hex(random_bytes(12)) . '.' . $allowedMimes[$mime];
+        $rel = $folder . '/' . ($orgId ?? tenant()->id()) . '/' . bin2hex(random_bytes(12)) . '.' . $allowedMimes[$mime];
         $abs = app()->basePath . '/storage/app/private/' . $rel;
         @mkdir(dirname($abs), 0750, true);
         $ok = app()->config('testing') ? copy($file['tmp_name'], $abs) : move_uploaded_file($file['tmp_name'], $abs);
