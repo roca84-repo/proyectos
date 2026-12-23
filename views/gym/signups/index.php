@@ -19,7 +19,7 @@ $howF = App\Domain\Members\SignupService::HOW_FOUND;
       <?= ui_empty($tab === 'pending' ? 'No hay solicitudes por revisar' : 'Sin solicitudes', $tab === 'pending' ? 'Comparte tu liga de registro y aquí aparecerán las personas que se registren.' : '') ?>
     <?php else: ?>
     <div class="table-wrap card p-0"><table class="table text-sm">
-      <thead><tr><th>Solicitante</th><th>Teléfono</th><th>Plan de interés</th><th>Recibido</th><th></th></tr></thead>
+      <thead><tr><th>Solicitante</th><th>Teléfono</th><th>Por qué entró</th><th>Recibido</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($rows as $s): ?>
         <tr>
@@ -29,11 +29,17 @@ $howF = App\Domain\Members\SignupService::HOW_FOUND;
             <?php if ($s['photo_path'] || $s['id_doc_path']): ?><p class="mt-1 flex gap-1"><?= $s['photo_path'] ? ui_badge('Con foto', 'blue') : '' ?><?= $s['id_doc_path'] ? ui_badge(\App\Domain\Members\SignupService::DOC_TYPES[$s['id_doc_type']] ?? 'Identificación', 'blue') : '' ?></p><?php endif ?>
             <?php if ($s['status'] === 'rejected'): ?><p class="text-xs text-red-700">Rechazado: <?= e($s['reject_reason']) ?></p><?php endif ?></td>
           <td><?= e($s['phone']) ?></td>
-          <td><?= e($s['plan_name'] ?? '—') ?></td>
+          <td class="max-w-[14rem] text-xs"><?= e($s['join_reasons'] ? \App\Domain\Members\SignupService::reasonsText($s['join_reasons']) : ($s['plan_name'] ?? '—')) ?></td>
           <td class="whitespace-nowrap"><?= e(local_dt($s['created_at'])) ?></td>
-          <td class="text-right">
+          <td class="text-right"><div class="flex items-center justify-end gap-2">
             <?php if ($s['status'] === 'pending'): ?><a class="btn btn-primary btn-sm" href="<?= e(url('/app/signups/' . $s['id'])) ?>">Revisar</a>
-            <?php elseif ($s['member_id']): ?><a class="link" href="<?= e(url('/app/members/' . $s['member_id'])) ?>">Ver socio</a><?php endif ?></td>
+            <?php else: ?><a class="btn btn-secondary btn-sm" href="<?= e(url('/app/signups/' . $s['id'])) ?>">Ver</a><?php endif ?>
+            <?php if (can('members.delete')): ?>
+              <form method="post" action="<?= e(url('/app/signups/' . $s['id'] . '/delete')) ?>" data-loading
+                    data-confirm="¿Eliminar el pre-registro de <?= e($s['first_name'] . ' ' . $s['last_name']) ?>? No se puede deshacer."><?= csrf_field() ?>
+                <button class="btn btn-sm text-red-700 hover:bg-red-50" title="Eliminar" aria-label="Eliminar pre-registro de <?= e($s['first_name']) ?>">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6M14 11v6"/></svg></button></form>
+            <?php endif ?></div></td>
         </tr>
       <?php endforeach ?>
       </tbody>

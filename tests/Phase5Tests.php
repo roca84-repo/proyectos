@@ -900,6 +900,31 @@ final class SignupTest extends Phase5Case
         $this->assertTrue(str_contains($notes, 'Razón por la que entró: Bajar de peso, Invitación de un amigo o familiar') && str_contains($notes, 'Sí — Esguince de rodilla'), 'Pasan a observaciones');
     }
 
+    public function testDeleteSignupAndBackLink(): void
+    {
+        $this->setup5();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $a->post('/app/signups/settings', ['enabled' => '1']);
+        $key = (string) $this->db->value('SELECT signup_key FROM organizations WHERE id = ?', [$org]);
+        $pub = $this->client('10.30.0.41');
+        $ts = time() - 30;
+        $pub->post("/alta/$key", ['ts' => (string) $ts, 'k' => \App\Http\Controllers\Api\SignupController::sig($key, $ts), 'first_name' => 'Borrar', 'last_name' => 'Prueba',
+            'phone' => '9931250001', 'privacy' => '1', 'has_injury' => '0']);
+        $id = (int) $this->db->value("SELECT id FROM member_signups WHERE phone = '9931250001'");
+        $page = $a->get("/app/signups/$id")->body;
+        $this->assertTrue(str_contains($page, 'Regresar a pre-registros') && str_contains($page, "/app/signups/$id/delete"), 'Regresar y eliminar en la revisión');
+        Fixtures::staff($this->app, $org, Fixtures::$f['branchA'], 'recep-del@a.test', 'receptionist');
+        $rec = $this->client('10.30.0.42');
+        Fixtures::login($rec, $this->app, 'recep-del@a.test');
+        $rec->post("/app/signups/$id/delete");
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM member_signups WHERE id = ?', [$id]), 'Sin permiso no se elimina');
+        $res = $a->post("/app/signups/$id/delete");
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM member_signups WHERE id = ?', [$id]), 'Pre-registro eliminado');
+        $this->assertSame('/app/signups', parse_url($res->headers['Location'], PHP_URL_PATH), 'Regresa a la lista');
+        $this->assertTrue((bool) $this->db->value("SELECT 1 FROM audit_logs WHERE action = 'member_signup.deleted' AND entity_id = ?", [$id]), 'Queda en bitácora');
+    }
+
     private function jpg(): array
     {
         $im = imagecreatetruecolor(40, 30);

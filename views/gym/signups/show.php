@@ -2,7 +2,10 @@
 App\Core\View::extend('layouts/app', ['title' => 'Revisar pre-registro', 'breadcrumbs' => [['Socios', '/app/members'], ['Pre-registros', '/app/signups'], [$s['first_name'] . ' ' . $s['last_name'], null]]]);
 $howF = App\Domain\Members\SignupService::HOW_FOUND;
 $pending = $s['status'] === 'pending';
+$backUrl = url('/app/signups' . ($pending ? '' : '?estado=' . $s['status']));
 ?>
+<a href="<?= e($backUrl) ?>" class="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
+  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> Regresar a pre-registros</a>
 <div class="page-header"><div><h1 class="page-title"><?= e($s['first_name'] . ' ' . $s['last_name']) ?></h1>
   <p class="page-subtitle">Pre-registro recibido el <?= e(local_dt($s['created_at'])) ?> · <?= e($s['branch_name']) ?></p></div>
   <?= ui_badge(['pending' => 'Por revisar', 'approved' => 'Aprobado', 'rejected' => 'Rechazado'][$s['status']], ['pending' => 'yellow', 'approved' => 'green', 'rejected' => 'red'][$s['status']]) ?></div>
@@ -85,5 +88,14 @@ $pending = $s['status'] === 'pending';
     <?php elseif ($s['member_id']): ?>
       <a class="btn btn-secondary w-full" href="<?= e(url('/app/members/' . $s['member_id'])) ?>">Ver socio</a>
     <?php endif ?>
+    <?php if (can('members.delete')): ?>
+    <form method="post" action="<?= e(url('/app/signups/' . $s['id'] . '/delete')) ?>" class="card space-y-2" data-loading
+          data-confirm="¿Eliminar el pre-registro de <?= e($s['first_name'] . ' ' . $s['last_name']) ?>? Se borran sus datos, foto e identificación. No se puede deshacer.">
+      <?= csrf_field() ?><h2 class="card-title">Eliminar</h2>
+      <p class="text-sm text-slate-500"><?= $s['member_id'] ? 'Se borra solo la solicitud; el socio dado de alta no cambia.' : 'Para registros de prueba, duplicados o spam. Se borra por completo.' ?></p>
+      <button class="btn btn-danger-soft w-full">Eliminar pre-registro</button>
+    </form>
+    <?php endif ?>
+    <a class="btn btn-secondary w-full" href="<?= e($backUrl) ?>">Regresar</a>
   </div>
 </div>

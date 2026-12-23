@@ -134,6 +134,7 @@ return function (Router $r): void {
             $r->get('/signups/{id}/archivo', [Gym\SignupAdminController::class, 'file'], ['can:members.create']);
             $r->post('/signups/{id}/approve', [Gym\SignupAdminController::class, 'approve'], ['can:members.create']);
             $r->post('/signups/{id}/reject', [Gym\SignupAdminController::class, 'reject'], ['can:members.create']);
+            $r->post('/signups/{id}/delete', [Gym\SignupAdminController::class, 'delete'], ['can:members.delete']);
             $r->post('/signups/settings', [Gym\SignupAdminController::class, 'settings'], ['can:settings.update']);
             $r->get('/members/import', [Gym\MemberController::class, 'importForm'], ['can:members.create']);
             $r->post('/members/import', [Gym\MemberController::class, 'import'], ['can:members.create']);

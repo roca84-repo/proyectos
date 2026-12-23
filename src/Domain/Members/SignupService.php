@@ -214,6 +214,21 @@ final class SignupService
         app()->audit()->log('member_signup.rejected', 'member_signup', $id, null, ['reason' => $reason]);
     }
 
+    /** Borra la solicitud por completo (cualquier estado) junto con su foto e identificación. El socio aprobado no se toca. */
+    public function delete(int $id): array
+    {
+        $s = $this->find($id);
+        foreach (['photo_path', 'id_doc_path'] as $c) {
+            if ($s[$c]) {
+                @unlink(self::abs($s[$c]));
+            }
+        }
+        $this->t->query('DELETE FROM member_signups WHERE id = :id AND organization_id = :org', ['id' => $id]);
+        app()->audit()->log('member_signup.deleted', 'member_signup', $id, ['name' => $s['first_name'] . ' ' . $s['last_name'], 'phone' => $s['phone'],
+            'status' => $s['status'], 'member_id' => $s['member_id']], null);
+        return $s;
+    }
+
     public static function reasonsText(?string $csv): string
     {
         return implode(', ', array_map(fn ($k) => self::JOIN_REASONS[$k] ?? $k, array_filter(explode(',', (string) $csv))));

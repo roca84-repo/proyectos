@@ -53,6 +53,13 @@ final class SignupAdminController extends GymController
         return redirect('/app/signups');
     }
 
+    public function delete(Request $r, int $id): Response
+    {
+        $s = $this->svc()->delete($id);
+        flash('success', 'Pre-registro de ' . $s['first_name'] . ' ' . $s['last_name'] . ' eliminado.');
+        return redirect('/app/signups' . ($s['status'] === 'pending' ? '' : '?estado=' . $s['status']));
+    }
+
     /** Foto o identificación de la solicitud (solo personal con permiso de alta). */
     public function file(Request $r, int $id): Response
     {
