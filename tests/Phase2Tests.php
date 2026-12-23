@@ -279,6 +279,37 @@ final class PaymentsTest extends Phase2Case
         $this->assertTrue((bool) $this->db->value("SELECT 1 FROM audit_logs WHERE action = 'payment.reversed'"), 'Reverso auditado');
     }
 
+    /** Cobrar: elegir plan y fecha de inicio y cobrar en un solo paso. */
+    public function testSellMembershipFromPaymentScreen(): void
+    {
+        $a = $this->owner('a');
+        $this->openCash($a);
+        $m = $this->member($a, 'Un', 'Paso');
+        $plan = self::$s['planA'];
+        $page = $a->get("/app/payments/create?member_id=$m")->body;
+        $this->assertTrue(str_contains($page, 'Vender membresía') && str_contains($page, 'name="starts_on"'), 'Cobrar muestra plan y fecha de inicio');
+        $key = bin2hex(random_bytes(16));
+        $base = ['member_id' => (string) $m, 'amount' => '650', 'payment_method_id' => (string) $this->methodId(Fixtures::$f['orgA'], 'cash'),
+            'idempotency_key' => $key, 'sell' => '1', 'membership_plan_id' => (string) $plan, 'starts_on' => '2027-01-31'];
+        // Si el cobro falla (método inválido), la venta no queda a medias.
+        $a->post('/app/payments', ['payment_method_id' => '999999'] + $base);
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM member_memberships WHERE member_id = ?', [$m]), 'Sin pago no queda membresía vendida');
+        $r1 = $a->post('/app/payments', $base);
+        $mm = $this->db->one('SELECT * FROM member_memberships WHERE member_id = ?', [$m]);
+        $this->assertSame([(int) $plan, '2027-01-31', MembershipService::endDate('2027-01-31', 'monthly', null)], [(int) $mm['membership_plan_id'], $mm['starts_on'], $mm['ends_on']], 'Membresía con el plan y la fecha elegidos');
+        $r = $this->rec($m);
+        $this->assertSame(['paid', '0.00'], [$r['status'], (string) $r['balance']], 'El cargo de la membresía quedó pagado');
+        $this->assertSame('/app/payments/' . $this->db->value('SELECT id FROM payments WHERE member_id = ?', [$m]), parse_url($r1->headers['Location'], PHP_URL_PATH), 'Lleva al pago');
+        $a->post('/app/payments', $base);
+        $this->assertSame([1, 1], [(int) $this->db->value('SELECT COUNT(*) FROM member_memberships WHERE member_id = ?', [$m]),
+            (int) $this->db->value('SELECT COUNT(*) FROM payments WHERE member_id = ?', [$m])], 'El doble envío no vende ni cobra dos veces');
+        $next = $a->get("/app/payments/create?member_id=$m")->body;
+        $this->assertTrue(str_contains($next, '2027-03-03'), 'La siguiente venta sugiere iniciar al día siguiente del vencimiento');
+        // Descuento sin motivo: se pide.
+        $a->post('/app/payments', ['idempotency_key' => bin2hex(random_bytes(16)), 'discount' => '50'] + $base);
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM member_memberships WHERE member_id = ?', [$m]), 'Descuento sin motivo no se vende');
+    }
+
     public function testReceiptPdf(): void
     {
         $a = $this->owner('a');

@@ -10,6 +10,7 @@ use App\Domain\Billing\BillingService;
 use App\Domain\Billing\Receipt;
 use App\Domain\Cash\CashService;
 use App\Domain\Members\MemberService;
+use App\Domain\Memberships\MembershipService;
 use App\Domain\Reports\ReportService;
 
 final class PaymentController extends GymController
@@ -28,8 +29,9 @@ final class PaymentController extends GymController
         if (!$member && ($q = trim((string) $r->input('q'))) !== '') {
             $found = $this->service(MemberService::class)->search(['q' => $q], 1, 10)['rows'];
         }
+        $sale = $member && can('memberships.create') ? $this->saleDefaults($memberId) : null;
         return view('gym/payments/create', [
-            'member' => $member, 'found' => $found, 'q' => (string) $r->input('q'),
+            'member' => $member, 'found' => $found, 'q' => (string) $r->input('q'), 'sale' => $sale,
             'receivables' => $member ? $this->b()->openReceivables($memberId) : [],
             'balance' => $member ? $this->b()->memberBalance($memberId) : null,
             'preselect' => (int) $r->input('receivable_id'),
@@ -39,13 +41,69 @@ final class PaymentController extends GymController
         ]);
     }
 
+    /**
+     * Planes activos y sugerencias para vender membresía desde Cobrar: el plan de su última membresía
+     * y como inicio el día siguiente a su vencimiento (si sigue vigente) o hoy.
+     */
+    private function saleDefaults(int $memberId): array
+    {
+        $plans = array_values(array_filter($this->service(MembershipService::class)->plans(true), fn ($p) => $p['status'] === 'active'));
+        $last = $this->t()->one("SELECT membership_plan_id, ends_on, status FROM member_memberships WHERE member_id = :m AND organization_id = :org
+            AND status IN ('active','frozen','expired') ORDER BY COALESCE(ends_on, '9999-12-31') DESC, id DESC LIMIT 1", ['m' => $memberId]);
+        $today = today_local();
+        $start = $last && $last['ends_on'] && $last['ends_on'] >= $today && $last['status'] !== 'expired'
+            ? (new \DateTimeImmutable($last['ends_on']))->modify('+1 day')->format('Y-m-d') : $today;
+        $planIds = array_map(fn ($p) => (int) $p['id'], $plans);
+        return ['plans' => $plans, 'plan_id' => $last && in_array((int) $last['membership_plan_id'], $planIds, true) ? (int) $last['membership_plan_id'] : null,
+            'starts_on' => $start, 'current_end' => $last['ends_on'] ?? null, 'current_status' => $last['status'] ?? null];
+    }
+
     public function store(Request $r): Response
     {
         $d = $this->validate($r, ['member_id' => 'required|int', 'amount' => 'required|numeric|min:0.01|max:999999',
             'payment_method_id' => 'required|int', 'reference' => 'nullable|max:100', 'receivable_ids' => 'nullable|array',
-            'idempotency_key' => 'required|regex:/^[A-Za-z0-9-]{16,64}$/', 'notes' => 'nullable|max:255']);
-        $res = $this->b()->pay($d['member_id'], (float) $d['amount'], $d['payment_method_id'], $d['reference'], $d['receivable_ids'], $d['idempotency_key'], $d['notes']);
-        flash($res['duplicate'] ? 'warning' : 'success', $res['duplicate'] ? 'Este pago ya estaba registrado; no se cobró dos veces.' : 'Pago registrado.');
+            'idempotency_key' => 'required|regex:/^[A-Za-z0-9-]{16,64}$/', 'notes' => 'nullable|max:255',
+            'sell' => 'nullable|in:1', 'membership_plan_id' => 'nullable|int', 'starts_on' => 'nullable|date',
+            'discount' => 'nullable|numeric|min:0', 'discount_reason' => 'nullable|max:255']);
+        $ids = array_map('intval', (array) $d['receivable_ids']);
+        if (empty($d['sell'])) {
+            $res = $this->b()->pay($d['member_id'], (float) $d['amount'], $d['payment_method_id'], $d['reference'], $ids, $d['idempotency_key'], $d['notes']);
+        } else {
+            // Venta de membresía y cobro en un solo paso: si el pago falla, la venta también se deshace.
+            if (!can('memberships.create')) {
+                throw new HttpException(403, 'No tienes permiso para vender membresías.');
+            }
+            $err = [];
+            if (!$d['membership_plan_id']) {
+                $err['membership_plan_id'] = 'Elige el plan.';
+            }
+            if (!$d['starts_on']) {
+                $err['starts_on'] = 'Indica la fecha de inicio.';
+            }
+            if ((float) $d['discount'] > 0 && !$d['discount_reason']) {
+                $err['discount_reason'] = 'Indica el motivo del descuento.';
+            }
+            if ($err) {
+                throw new \App\Core\ValidationException($err, $r->all());
+            }
+            $dup = $this->t()->value('SELECT id FROM payments WHERE organization_id = :org AND idempotency_key = :k', ['k' => $d['idempotency_key']]);
+            try {
+                $res = $dup ? ['payment_id' => (int) $dup, 'duplicate' => true] : db()->transaction(function () use ($d, $ids) {
+                $sale = $this->service(MembershipService::class)->sell($d['member_id'], $d['membership_plan_id'], $d['starts_on'], (float) $d['discount'], $d['discount_reason']);
+                $ids[] = (int) $sale['receivable_id'];
+                $paid = $this->b()->pay($d['member_id'], (float) $d['amount'], $d['payment_method_id'], $d['reference'], $ids, $d['idempotency_key'], $d['notes']);
+                if ($paid['duplicate']) {
+                    // Otro envío simultáneo ya registró este cobro: se deshace esta venta repetida.
+                    throw new DuplicateSale($paid);
+                }
+                return $paid;
+            });
+            } catch (DuplicateSale $e) {
+                $res = $e->res;
+            }
+        }
+        flash($res['duplicate'] ? 'warning' : 'success', $res['duplicate'] ? 'Este pago ya estaba registrado; no se cobró dos veces.'
+            : (empty($d['sell']) ? 'Pago registrado.' : 'Membresía vendida y pago registrado.'));
         return redirect('/app/payments/' . $res['payment_id']);
     }
 
@@ -100,6 +158,15 @@ final class PaymentController extends GymController
         $n = $this->b()->applyCredit($memberId);
         flash($n > 0 ? 'success' : 'warning', $n > 0 ? 'Se aplicaron ' . money($n) . ' de saldo a favor.' : 'No había saldo a favor o cuentas pendientes.');
         return redirect("/app/members/$memberId?tab=cuentas");
+    }
+}
+
+/** @internal Señal para deshacer una venta cuando el cobro resultó repetido. */
+final class DuplicateSale extends \RuntimeException
+{
+    public function __construct(public readonly array $res)
+    {
+        parent::__construct('duplicate');
     }
 }
 

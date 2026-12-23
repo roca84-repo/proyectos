@@ -152,8 +152,27 @@ document.addEventListener('alpine:init', () => {
   // Pantalla de cobro: total seleccionado, pago parcial/anticipo y referencia obligatoria por método.
   window.Alpine.data('cobro', (cfg) => ({
     recs: cfg.recs, selected: cfg.selected, methods: cfg.methods, method: cfg.methods[0]?.id ?? null, amount: '',
-    init() { const t = this.selectedTotal(); this.amount = t > 0 ? t.toFixed(2) : ''; this.$watch('selected', () => { const s = this.selectedTotal(); if (s > 0) this.amount = s.toFixed(2); }); },
+    plans: cfg.sale?.plans || [], sale: { on: !!cfg.sale?.on, plan: cfg.sale?.plan || null, start: cfg.sale?.start || '', discount: cfg.sale?.discount || '' },
+    init() {
+      const sync = () => { const t = this.dueTotal(); this.amount = t > 0 ? t.toFixed(2) : ''; };
+      sync();
+      this.$watch('selected', sync); this.$watch('sale', sync, { deep: true });
+    },
     selectedTotal() { return this.recs.filter((r) => this.selected.includes(r.id)).reduce((a, r) => a + r.balance, 0); },
+    plan() { return this.plans.find((p) => p.id === Number(this.sale.plan)); },
+    saleTotal() { const p = this.sale.on && this.plan(); return p ? Math.max(0, p.price - (Number(this.sale.discount) || 0)) : 0; },
+    dueTotal() { return this.selectedTotal() + this.saleTotal(); },
+    // Misma regla que MembershipService::endDate.
+    saleEnd() {
+      const p = this.plan(); if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(this.sale.start)) return '';
+      const [y, m, d] = this.sale.start.split('-').map(Number);
+      const addMonths = (n) => new Date(Date.UTC(y, m - 1 + n, d));
+      const day = (base, n) => new Date(base.getTime() + n * 86400000);
+      const s = new Date(Date.UTC(y, m - 1, d));
+      const end = { daily: s, weekly: day(s, 6), biweekly: day(s, 14), monthly: day(addMonths(1), -1), quarterly: day(addMonths(3), -1),
+        semiannual: day(addMonths(6), -1), annual: day(addMonths(12), -1) }[p.type] ?? (p.days ? day(s, p.days - 1) : null);
+      return end ? end.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+    },
     needsRef() { return !!this.methods.find((m) => m.id === this.method)?.ref; },
     fmt(v) { return mxn.format(Number(v) || 0); },
   }));
