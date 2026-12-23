@@ -231,6 +231,9 @@ return function (Router $r): void {
             $r->post('/members/{id}/redeem', [Gym\LoyaltyController::class, 'redeem'], ['can:loyalty.create']);
             $r->post('/members/{id}/points', [Gym\LoyaltyController::class, 'adjust'], ['can:loyalty.authorize']);
             $r->post('/members/{id}/referral', [Gym\LoyaltyController::class, 'referral'], ['can:members.update']);
+            $r->get('/notices', [Gym\NoticeController::class, 'index'], ['can:members.view']);
+            $r->post('/notices/send', [Gym\NoticeController::class, 'send'], ['can:members.view']);
+            $r->post('/notices/templates', [Gym\NoticeController::class, 'templates'], ['can:settings.update']);
             $r->get('/recovery', [Gym\RecoveryController::class, 'index'], ['can:recovery.view']);
             $r->post('/recovery/tasks', [Gym\RecoveryController::class, 'create'], ['can:recovery.create']);
             $r->post('/recovery/tasks/{id}/contact', [Gym\RecoveryController::class, 'contact'], ['can:recovery.update']);

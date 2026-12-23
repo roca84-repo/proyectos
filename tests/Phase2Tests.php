@@ -310,6 +310,37 @@ final class PaymentsTest extends Phase2Case
         $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM member_memberships WHERE member_id = ?', [$m]), 'Descuento sin motivo no se vende');
     }
 
+    /** Avisos por WhatsApp sin costo: listas del día y liga wa.me. */
+    public function testManualWhatsAppNotices(): void
+    {
+        $a = $this->owner('a');
+        $today = today_local('America/Mexico_City');
+        $soon = $this->member($a, 'Pronto', 'Vence', ['phone' => '9931260001']);
+        $gone = $this->member($a, 'Ya', 'Vencio', ['phone' => '9931260002']);
+        $nophone = $this->member($a, 'Sin', 'Cel');
+        $a->post("/app/members/$soon/memberships", ['membership_plan_id' => (string) self::$s['planA'], 'starts_on' => (new \DateTimeImmutable($today))->modify('-1 month')->modify('+3 days')->format('Y-m-d')]);
+        $a->post("/app/members/$gone/memberships", ['membership_plan_id' => (string) self::$s['planA'], 'starts_on' => (new \DateTimeImmutable($today))->modify('-1 month')->modify('-3 days')->format('Y-m-d')]);
+        $a->post("/app/members/$nophone/memberships", ['membership_plan_id' => (string) self::$s['planA'], 'starts_on' => (new \DateTimeImmutable($today))->modify('-1 month')->modify('+2 days')->format('Y-m-d')]);
+        $this->db->query("UPDATE member_memberships SET status = 'expired' WHERE member_id = ?", [$gone]);
+        $page = $a->get('/app/notices');
+        $this->assertTrue(str_contains($page->body, 'Pronto Vence') && !str_contains($page->body, 'Ya Vencio'), 'Por vencer lista a quien vence pronto');
+        $this->assertTrue(str_contains($page->body, "/app/members/$nophone/edit"), 'Sin celular: pide agregarlo');
+        $this->assertTrue(str_contains($page->headers['Content-Security-Policy'] ?? '', 'https://wa.me'), 'La página permite abrir WhatsApp');
+        $this->assertTrue(str_contains($a->get('/app/notices?tipo=vencidos')->body, 'Ya Vencio'), 'Vencidos lista a quien ya venció');
+        $res = $a->post('/app/notices/send', ['member_id' => (string) $soon, 'kind' => 'por_vencer']);
+        $loc = $res->headers['Location'] ?? '';
+        $this->assertTrue(str_starts_with($loc, 'https://wa.me/529931260001?text=') && str_contains(rawurldecode($loc), 'Hola Pronto'), 'Abre WhatsApp con el mensaje armado');
+        $this->assertTrue(!str_contains(rawurldecode($loc), '/pagar/'), 'Sin Mercado Pago activo no lleva liga de pago');
+        $this->assertSame(1, (int) $this->db->value("SELECT COUNT(*) FROM member_notices WHERE member_id = ? AND kind = 'por_vencer'", [$soon]), 'Aviso registrado');
+        $this->assertTrue(!str_contains($a->get('/app/notices')->body, 'Pronto Vence'), 'Ya avisado: se oculta de la lista');
+        $this->assertTrue(str_contains($a->get('/app/notices?todos=1')->body, 'Pronto Vence'), 'Se puede mostrar a los ya avisados');
+        $a->post('/app/notices/templates', ['por_vencer' => 'Hey {nombre}, vence {fecha}', 'vencidos' => '', 'cumple' => '']);
+        $loc = $a->post('/app/notices/send', ['member_id' => (string) $soon, 'kind' => 'por_vencer'])->headers['Location'] ?? '';
+        $this->assertTrue(str_contains(rawurldecode($loc), 'Hey Pronto, vence '), 'Usa el mensaje editado');
+        $b = $this->owner('b');
+        $this->assertStatus(404, $b->post('/app/notices/send', ['member_id' => (string) $soon, 'kind' => 'por_vencer']), 'No se avisa a socios de otra empresa');
+    }
+
     public function testReceiptPdf(): void
     {
         $a = $this->owner('a');
