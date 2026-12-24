@@ -292,6 +292,54 @@ final class ClassesTest extends Phase4Case
         $a->post('/app/classes/rules', ['book_ahead_days' => '0'] + array_map(fn ($v) => is_bool($v) ? '1' : (string) $v, ClassService::DEFAULT_RULES));
         $this->assertTrue(str_contains(json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'al menos con un día'), 'Valida las reglas');
     }
+
+    /** Eliminar actividades e instructores, solo con el permiso classes.delete. */
+    public function testDeleteActivitiesAndInstructors(): void
+    {
+        $s = $this->setup4();
+        $a = $this->owner('a');
+        $org = Fixtures::$f['orgA'];
+        $a->post('/app/classes/activities', ['name' => 'Spinning Borrar', 'default_capacity' => '5', 'default_minutes' => '45', 'status' => 'active']);
+        $act = (int) $this->db->value("SELECT id FROM activities WHERE name = 'Spinning Borrar'");
+        $a->post('/app/classes/instructors', ['name' => 'Coach Borrar', 'status' => 'active']);
+        $ins = (int) $this->db->value("SELECT id FROM instructors WHERE name = 'Coach Borrar'");
+        $tomorrow = new \DateTimeImmutable('tomorrow', new \DateTimeZone('America/Mexico_City'));
+        $a->post('/app/classes/schedules', ['branch_id' => (string) $s['branch1'], 'activity_id' => (string) $act, 'instructor_id' => (string) $ins,
+            'weekday' => $tomorrow->format('N'), 'start_time' => '09:00', 'minutes' => '45', 'capacity' => '5', 'starts_on' => today_local('America/Mexico_City'), 'status' => 'active']);
+        $this->assertTrue((int) $this->db->value('SELECT COUNT(*) FROM class_sessions WHERE activity_id = ?', [$act]) > 0, 'La actividad tiene clases programadas');
+        $page = $a->get('/app/classes/setup?tab=actividades')->body;
+        $this->assertTrue(str_contains($page, "/app/classes/activities/$act/delete"), 'El dueño ve el botón para eliminar');
+        // Recepción no tiene el permiso: ni botón ni acción.
+        Fixtures::staff($this->app, $org, Fixtures::$f['branchA'], 'recep-cls@a.test', 'receptionist');
+        $rec = $this->client('10.61.0.9');
+        Fixtures::login($rec, $this->app, 'recep-cls@a.test');
+        $this->assertStatus(403, $rec->post("/app/classes/instructors/$ins/delete"), 'Sin permiso no puede eliminar');
+        // Rol personalizado que solo administra (classes.manage) pero sin classes.delete: ve la pantalla sin botón.
+        $this->db->query("DELETE pr FROM permission_role pr JOIN permissions p ON p.id = pr.permission_id JOIN roles r ON r.id = pr.role_id
+            WHERE p.`key` = 'classes.delete' AND r.organization_id = ? AND r.name = 'Administrador de sucursal'", [$org]);
+        Fixtures::staff($this->app, $org, Fixtures::$f['branchA'], 'admin-cls@a.test', 'branch_admin');
+        $adm = $this->client('10.61.0.10');
+        Fixtures::login($adm, $this->app, 'admin-cls@a.test');
+        $this->assertTrue(!str_contains($adm->get('/app/classes/setup?tab=instructores')->body, "/app/classes/instructors/$ins/delete"), 'Sin el permiso no aparece el botón');
+        // Instructor: sus clases quedan sin instructor.
+        $a->post("/app/classes/instructors/$ins/delete");
+        $this->assertSame([0, 0], [(int) $this->db->value('SELECT COUNT(*) FROM instructors WHERE id = ?', [$ins]),
+            (int) $this->db->value('SELECT COUNT(*) FROM class_sessions WHERE instructor_id = ?', [$ins])], 'Instructor eliminado y sus clases sin instructor');
+        $this->assertTrue((int) $this->db->value('SELECT COUNT(*) FROM class_sessions WHERE activity_id = ?', [$act]) > 0, 'Las clases siguen existiendo');
+        // Actividad sin reservaciones: se borra con horarios y clases.
+        $a->post("/app/classes/activities/$act/delete");
+        $this->assertSame([0, 0, 0], [(int) $this->db->value('SELECT COUNT(*) FROM activities WHERE id = ?', [$act]),
+            (int) $this->db->value('SELECT COUNT(*) FROM class_schedules WHERE activity_id = ?', [$act]),
+            (int) $this->db->value('SELECT COUNT(*) FROM class_sessions WHERE activity_id = ?', [$act])], 'Actividad, horarios y clases eliminados');
+        // Actividad con reservaciones en su historial: no se borra.
+        $ses = $this->sessionAt(86400 * 2);
+        $a->post("/app/classes/sessions/$ses/book", ['member_id' => (string) $s['m1']]);
+        $this->assertTrue((bool) $this->db->value('SELECT 1 FROM class_bookings WHERE session_id = ?', [$ses]), 'Reservación creada (' . json_encode($a->flash()) . ')');
+        $a->post("/app/classes/activities/{$s['cf']}/delete");
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM activities WHERE id = ?', [$s['cf']]), 'Con historial de reservaciones no se elimina');
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'Inactiva'), 'Sugiere inactivarla');
+        $this->assertTrue((bool) $this->db->value("SELECT 1 FROM audit_logs WHERE action IN ('activity.deleted','instructor.deleted') AND entity_id IN (?, ?)", [$act, $ins]), 'Queda en bitácora');
+    }
 }
 
 final class PortalTest extends Phase4Case

@@ -131,6 +131,63 @@ final class ClassService
         return $id;
     }
 
+    /**
+     * Elimina una actividad junto con sus horarios y clases programadas. Si ya tiene reservaciones
+     * no se borra (se perdería el historial de asistencias y consumos): se pide inactivarla.
+     */
+    public function deleteActivity(int $id): array
+    {
+        $a = $this->t->findOrFail('activities', $id);
+        $booked = (int) $this->t->value('SELECT COUNT(*) FROM class_bookings b JOIN class_sessions s ON s.organization_id = b.organization_id AND s.id = b.session_id
+            WHERE b.organization_id = :org AND s.activity_id = :a', ['a' => $id]);
+        if ($booked) {
+            throw new \DomainException("«{$a['name']}» tiene $booked reservaci" . ($booked === 1 ? 'ón' : 'ones') . ' en su historial y no se puede eliminar. '
+                . 'Para que ya no aparezca, edítala y márcala como Inactiva.');
+        }
+        $counts = $this->db->transaction(function () use ($id) {
+            $sessions = $this->t->query('DELETE FROM class_sessions WHERE organization_id = :org AND activity_id = :a', ['a' => $id])->rowCount();
+            $schedules = $this->t->query('DELETE FROM class_schedules WHERE organization_id = :org AND activity_id = :a', ['a' => $id])->rowCount();
+            $this->t->query('DELETE FROM membership_plan_activities WHERE organization_id = :org AND activity_id = :a', ['a' => $id]);
+            $this->t->query('DELETE FROM activities WHERE organization_id = :org AND id = :a', ['a' => $id]);
+            return ['sessions' => $sessions, 'schedules' => $schedules];
+        });
+        app()->audit()->log('activity.deleted', 'activity', $id, ['name' => $a['name']] + $counts, null);
+        return $a + $counts;
+    }
+
+    /** Elimina un instructor: sus horarios y clases (también las pasadas) quedan «sin instructor». */
+    public function deleteInstructor(int $id): array
+    {
+        $i = $this->t->findOrFail('instructors', $id);
+        $counts = $this->db->transaction(function () use ($id) {
+            $schedules = $this->t->query('UPDATE class_schedules SET instructor_id = NULL WHERE organization_id = :org AND instructor_id = :i', ['i' => $id])->rowCount();
+            $sessions = $this->t->query('UPDATE class_sessions SET instructor_id = NULL WHERE organization_id = :org AND instructor_id = :i', ['i' => $id])->rowCount();
+            $this->t->query('DELETE FROM instructors WHERE organization_id = :org AND id = :i', ['i' => $id]);
+            return ['sessions' => $sessions, 'schedules' => $schedules];
+        });
+        app()->audit()->log('instructor.deleted', 'instructor', $id, ['name' => $i['name']] + $counts, null);
+        return $i + $counts;
+    }
+
+    /** Uso de cada actividad/instructor para avisar antes de eliminar. */
+    public function usage(string $kind): array
+    {
+        $col = $kind === 'activity' ? 'activity_id' : 'instructor_id';
+        $rows = $this->t->all("SELECT $col AS id, COUNT(*) AS sessions, SUM(starts_at >= UTC_TIMESTAMP()) AS upcoming FROM class_sessions
+            WHERE organization_id = :org AND $col IS NOT NULL GROUP BY $col");
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(int) $r['id']] = ['sessions' => (int) $r['sessions'], 'upcoming' => (int) $r['upcoming'], 'bookings' => 0];
+        }
+        if ($kind === 'activity') {
+            foreach ($this->t->all('SELECT s.activity_id AS id, COUNT(*) AS n FROM class_bookings b JOIN class_sessions s ON s.organization_id = b.organization_id AND s.id = b.session_id
+                WHERE b.organization_id = :org GROUP BY s.activity_id') as $r) {
+                $out[(int) $r['id']]['bookings'] = (int) $r['n'];
+            }
+        }
+        return $out;
+    }
+
     // ---------- Horarios y sesiones ----------
 
     private function checkRefs(array $d): void

@@ -259,6 +259,8 @@ return function (Router $r): void {
             $r->post('/classes/activities/{id}', [Gym\ClassSetupController::class, 'updateActivity'], ['can:classes.manage']);
             $r->post('/classes/instructors', [Gym\ClassSetupController::class, 'saveInstructor'], ['can:classes.manage']);
             $r->post('/classes/instructors/{id}', [Gym\ClassSetupController::class, 'updateInstructor'], ['can:classes.manage']);
+            $r->post('/classes/activities/{id}/delete', [Gym\ClassSetupController::class, 'deleteActivity'], ['can:classes.delete']);
+            $r->post('/classes/instructors/{id}/delete', [Gym\ClassSetupController::class, 'deleteInstructor'], ['can:classes.delete']);
             $r->post('/classes/rules', [Gym\ClassSetupController::class, 'saveRules'], ['can:classes.manage']);
             $r->get('/classes/schedules', [Gym\ScheduleController::class, 'index'], ['can:classes.manage']);
             $r->post('/classes/schedules', [Gym\ScheduleController::class, 'store'], ['can:classes.manage']);

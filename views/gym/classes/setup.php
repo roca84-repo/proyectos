@@ -33,13 +33,18 @@ $insForm = function (?array $i) use ($users) {
     <form method="post" action="<?= e(url('/app/classes/instructors')) ?>" class="mt-3 space-y-4"><?= csrf_field() ?><?= $insForm(null) ?><button class="btn btn-primary">Agregar</button></form>
     <p class="mt-3 text-xs text-slate-500">Si el instructor usa el sistema, crea su usuario con el rol «Instructor» y asócialo aquí.</p></section>
   <section class="card p-0 lg:col-span-2"><div class="table-wrap"><table class="table text-sm">
-    <thead><tr><th>Instructor</th><th>Contacto</th><th>Usuario</th><th></th></tr></thead><tbody>
+    <thead><tr><th>Instructor</th><th>Contacto</th><th>Usuario</th><th></th><th></th></tr></thead><tbody>
     <?php foreach ($instructors as $i): ?>
       <tr class="<?= $i['status'] !== 'active' ? 'opacity-50' : '' ?>"><td class="font-medium"><?= e($i['name']) ?></td><td><?= e(trim(($i['phone'] ?? '') . ' ' . ($i['email'] ?? '')) ?: '—') ?></td><td><?= e($i['user_email'] ?? '—') ?></td>
         <td><details><summary class="cursor-pointer text-sm text-brand-700">Editar</summary>
-          <form method="post" action="<?= e(url("/app/classes/instructors/{$i['id']}")) ?>" class="mt-3 w-72 space-y-3"><?= csrf_field() ?><?= $insForm($i) ?><button class="btn btn-primary btn-sm">Guardar</button></form></details></td></tr>
+          <form method="post" action="<?= e(url("/app/classes/instructors/{$i['id']}")) ?>" class="mt-3 w-72 space-y-3"><?= csrf_field() ?><?= $insForm($i) ?><button class="btn btn-primary btn-sm">Guardar</button></form></details></td>
+        <td class="text-right"><?php if (can('classes.delete')): $u = $insUsage[(int) $i['id']] ?? null; ?>
+          <form method="post" action="<?= e(url("/app/classes/instructors/{$i['id']}/delete")) ?>" data-loading
+                data-confirm="<?= e('¿Eliminar al instructor ' . $i['name'] . '?' . ($u ? ' Tiene ' . $u['sessions'] . ' clase' . ($u['sessions'] === 1 ? '' : 's') . ($u['upcoming'] ? ' (' . $u['upcoming'] . ' próximas)' : '') . ' que quedarán sin instructor.' : '') . ' No se puede deshacer.') ?>">
+            <?= csrf_field() ?><button class="btn btn-sm text-red-700 hover:bg-red-50" title="Eliminar" aria-label="Eliminar instructor <?= e($i['name']) ?>"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6M14 11v6"/></svg></button></form>
+        <?php endif ?></td></tr>
     <?php endforeach ?>
-    <?php if (!$instructors): ?><tr><td colspan="4" class="py-6 text-center text-slate-500">Aún no hay instructores.</td></tr><?php endif ?>
+    <?php if (!$instructors): ?><tr><td colspan="5" class="py-6 text-center text-slate-500">Aún no hay instructores.</td></tr><?php endif ?>
     </tbody></table></div></section>
 </div>
 
@@ -68,15 +73,24 @@ $insForm = function (?array $i) use ($users) {
   <section class="card self-start"><h2 class="card-title">Nueva actividad</h2>
     <form method="post" action="<?= e(url('/app/classes/activities')) ?>" class="mt-3 space-y-4"><?= csrf_field() ?><?= $actForm(null) ?><button class="btn btn-primary">Crear</button></form></section>
   <section class="card p-0 lg:col-span-2"><div class="table-wrap"><table class="table text-sm">
-    <thead><tr><th>Actividad</th><th>Cupo</th><th>Duración</th><th></th></tr></thead><tbody>
+    <thead><tr><th>Actividad</th><th>Cupo</th><th>Duración</th><th></th><th></th></tr></thead><tbody>
     <?php foreach ($activities as $a): ?>
       <tr class="<?= $a['status'] !== 'active' ? 'opacity-50' : '' ?>"><td><span class="mr-2 inline-block h-3 w-3 rounded-full" style="background: <?= e($a['color']) ?>"></span><span class="font-medium"><?= e($a['name']) ?></span>
           <?php if ($a['description']): ?><p class="text-xs text-slate-500"><?= e($a['description']) ?></p><?php endif ?></td>
         <td><?= (int) $a['default_capacity'] ?></td><td><?= (int) $a['default_minutes'] ?> min</td>
         <td><details><summary class="cursor-pointer text-sm text-brand-700">Editar</summary>
-          <form method="post" action="<?= e(url("/app/classes/activities/{$a['id']}")) ?>" class="mt-3 w-72 space-y-3"><?= csrf_field() ?><?= $actForm($a) ?><button class="btn btn-primary btn-sm">Guardar</button></form></details></td></tr>
+          <form method="post" action="<?= e(url("/app/classes/activities/{$a['id']}")) ?>" class="mt-3 w-72 space-y-3"><?= csrf_field() ?><?= $actForm($a) ?><button class="btn btn-primary btn-sm">Guardar</button></form></details></td>
+        <td class="text-right"><?php if (can('classes.delete')): $u = $actUsage[(int) $a['id']] ?? null; ?>
+          <?php if ($u && $u['bookings']): ?>
+            <span class="text-xs text-slate-400" title="Tiene <?= $u['bookings'] ?> reservaciones en su historial. Para ocultarla, edítala y márcala como Inactiva.">Con historial</span>
+          <?php else: ?>
+          <form method="post" action="<?= e(url("/app/classes/activities/{$a['id']}/delete")) ?>" data-loading
+                data-confirm="<?= e('¿Eliminar la actividad ' . $a['name'] . '?' . ($u ? ' También se borran sus horarios y ' . $u['sessions'] . ' clase' . ($u['sessions'] === 1 ? '' : 's') . ' programada' . ($u['sessions'] === 1 ? '' : 's') . '.' : '') . ' No se puede deshacer.') ?>">
+            <?= csrf_field() ?><button class="btn btn-sm text-red-700 hover:bg-red-50" title="Eliminar" aria-label="Eliminar actividad <?= e($a['name']) ?>"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6M14 11v6"/></svg></button></form>
+          <?php endif ?>
+        <?php endif ?></td></tr>
     <?php endforeach ?>
-    <?php if (!$activities): ?><tr><td colspan="4" class="py-6 text-center text-slate-500">Aún no hay actividades.</td></tr><?php endif ?>
+    <?php if (!$activities): ?><tr><td colspan="5" class="py-6 text-center text-slate-500">Aún no hay actividades.</td></tr><?php endif ?>
     </tbody></table></div></section>
 </div>
 <?php endif ?>

@@ -131,6 +131,7 @@ final class ClassSetupController extends GymController
     public function index(Request $r): Response
     {
         return view('gym/classes/setup', ['activities' => $this->c()->activities(), 'instructors' => $this->c()->instructors(),
+            'actUsage' => $this->c()->usage('activity'), 'insUsage' => $this->c()->usage('instructor'),
             'rules' => $this->c()->rules(), 'users' => $this->t()->all("SELECT id, name, email FROM users WHERE organization_id = :org AND status = 'active' ORDER BY name"),
             'tab' => $r->input('tab', 'actividades')]);
     }
@@ -161,6 +162,20 @@ final class ClassSetupController extends GymController
     public function updateInstructor(Request $r, int $id): Response
     {
         return $this->saveInstructor($r, $id);
+    }
+
+    public function deleteActivity(Request $r, int $id): Response
+    {
+        $a = $this->c()->deleteActivity($id);
+        flash('success', "Actividad «{$a['name']}» eliminada" . ($a['schedules'] ? " junto con {$a['schedules']} horario" . ($a['schedules'] === 1 ? '' : 's') : '') . '.');
+        return redirect('/app/classes/setup?tab=actividades');
+    }
+
+    public function deleteInstructor(Request $r, int $id): Response
+    {
+        $i = $this->c()->deleteInstructor($id);
+        flash('success', "Instructor «{$i['name']}» eliminado." . ($i['sessions'] ? " Sus {$i['sessions']} clases quedaron sin instructor." : ''));
+        return redirect('/app/classes/setup?tab=instructores');
     }
 
     public function saveRules(Request $r): Response
