@@ -429,6 +429,26 @@ final class OnlineTest extends Phase5Case
         $this->assertTrue($row['status'] === 'failed' && str_contains((string) $row['error'], 'plantilla'), 'Plantilla inválida: falla sin reintentos y explica por qué');
     }
 
+    public function testSendWhatsAppTestMessage(): void
+    {
+        $this->setupOnline();
+        $a = $this->owner('a');
+        $h = $this->http();
+        $this->assertTrue(str_contains($a->get('/app/settings/integrations')->body, 'Enviar mensaje de prueba'), 'Aparece la prueba de envío');
+        $h->on('POST', '#/1234567890/messages$#', [200, ['messages' => [['id' => 'wamid.PRUEBA']]]]);
+        $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'hello_world']);
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame(['529931112233', 'hello_world', 'en_US'], [$sent['to'], $sent['template']['name'], $sent['template']['language']['code']], 'Envía hello_world al celular');
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'Mensaje de prueba enviado'), 'Confirma el envío');
+        $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'expiry_reminder']);
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame(['recordatorio_vencimiento', 'Prueba', 'prueba'], [$sent['template']['name'], $sent['template']['components'][0]['parameters'][0]['text'],
+            $sent['template']['components'][1]['parameters'][0]['text']], 'Plantilla propia con datos de ejemplo y botón');
+        $h->on('POST', '#/1234567890/messages$#', [400, ['error' => ['code' => 131042, 'message' => 'Business eligibility payment issue']]]);
+        $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'hello_world']);
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'Meta no envió'), 'Muestra el error de Meta');
+    }
+
     public function testConsentRequired(): void
     {
         $s = $this->setupOnline();

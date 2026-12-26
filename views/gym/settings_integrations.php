@@ -67,6 +67,25 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
   </form>
 </div>
 
+<?php if ($wa['configured']): ?>
+<form id="prueba-wa" method="post" action="<?= e(url('/app/settings/integrations/whatsapp/send-test')) ?>" class="card mt-6 space-y-3" data-loading>
+  <?= csrf_field() ?>
+  <div><h2 class="card-title">Enviar mensaje de prueba</h2>
+    <p class="card-subtitle">Manda un WhatsApp real desde el número del gimnasio para comprobar que todo funciona. «hello_world» es la plantilla de prueba que Meta crea en todas las cuentas (llega en inglés); las tuyas aparecen aquí cuando escribes su nombre en Meta. Cada envío cuenta como un mensaje en tu facturación de Meta.</p></div>
+  <div class="grid gap-3 sm:grid-cols-3 sm:items-end">
+    <?= ui_field('test_phone', 'Celular que recibe la prueba', (string) old('test_phone', ''), ['inputmode' => 'tel', 'placeholder' => '10 dígitos', 'required' => true]) ?>
+    <div><label class="label" for="test_template">Plantilla</label>
+      <select id="test_template" name="test_template" class="input">
+        <option value="hello_world">hello_world (prueba de Meta)</option>
+        <?php foreach ($templates as $k => $t): if (empty($t['meta_name'])) continue; ?>
+          <option value="<?= e($k) ?>" <?= old('test_template') === $k ? 'selected' : '' ?>><?= e($t['name']) ?> · <?= e($t['meta_name']) ?></option>
+        <?php endforeach ?>
+      </select></div>
+    <button class="btn btn-primary">Enviar prueba</button>
+  </div>
+</form>
+<?php endif ?>
+
 <form id="plantillas" method="post" action="<?= e(url('/app/settings/integrations/templates')) ?>" class="card mt-6 space-y-4" data-loading>
   <?= csrf_field() ?>
   <div><h2 class="card-title">Plantillas de mensajes</h2>

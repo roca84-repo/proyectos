@@ -78,6 +78,39 @@ final class IntegrationController extends GymController
         return redirect('/app/settings/integrations');
     }
 
+    /**
+     * Envía un mensaje de prueba real a un celular: la plantilla «hello_world» que Meta crea en toda cuenta
+     * (ya aprobada, en inglés) o una plantilla configurada, con datos de ejemplo.
+     */
+    public function sendTest(Request $r): Response
+    {
+        $d = $this->validate($r, ['test_phone' => 'required|phone', 'test_template' => 'required|max:40']);
+        $org = tenant()->id();
+        $cfg = $this->ints()->get($org, 'whatsapp');
+        if (empty($cfg['secrets']['access_token']) || empty($cfg['settings']['phone_number_id'])) {
+            throw new \DomainException('Primero guarda el identificador del número y el token de WhatsApp.');
+        }
+        $to = WhatsApp::normalize($d['test_phone']) ?? throw new \DomainException('Celular no válido.');
+        $key = $d['test_template'];
+        if ($key === 'hello_world') {
+            [$name, $lang, $params, $button] = ['hello_world', 'en_US', [], null];
+        } else {
+            $tpl = $this->service(MessageService::class)->templates($org)[$key] ?? throw new HttpException(422);
+            if (empty($tpl['meta_name'])) {
+                throw new \DomainException("Escribe primero el nombre en Meta de «{$tpl['name']}».");
+            }
+            $gym = (string) tenant()->organization()['name'];
+            $sample = ['nombre' => 'Prueba', 'gimnasio' => $gym, 'plan' => 'Mensual', 'fecha de vencimiento' => local_date(today_local()), 'importe' => '$500.00',
+                'folio' => 'PRUEBA', 'vigencia' => local_date(today_local()), 'clase' => 'CrossFit', 'fecha y hora' => local_date(today_local()) . ' 07:00', 'hora' => '07:00'];
+            [$name, $lang, $params, $button] = [$tpl['meta_name'], $tpl['language'] ?: 'es_MX', array_map(fn ($v) => $sample[$v] ?? $v, $tpl['vars']), $tpl['button'] ? 'prueba' : null];
+        }
+        $res = $this->service(WhatsApp::class)->sendTemplate($cfg['secrets']['access_token'], (string) $cfg['settings']['phone_number_id'], $to, $name, $lang, $params, $button);
+        app()->audit()->log('whatsapp.test_sent', 'integration', null, null, ['to' => substr($to, 0, 4) . '…' . substr($to, -4), 'template' => $name, 'ok' => $res['ok']]);
+        $res['ok'] ? flash('success', "Mensaje de prueba enviado a {$d['test_phone']} con la plantilla «{$name}». Revisa ese WhatsApp en unos segundos.")
+            : flash('error', 'Meta no envió el mensaje de prueba: ' . $res['error']);
+        return redirect('/app/settings/integrations#prueba-wa');
+    }
+
     public function retest(Request $r): Response
     {
         $p = (string) $r->input('provider');

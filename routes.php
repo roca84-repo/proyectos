@@ -288,6 +288,7 @@ return function (Router $r): void {
             $r->post('/settings/integrations/mercadopago', [Gym\IntegrationController::class, 'saveMercadoPago'], ['can:settings.update']);
             $r->post('/settings/integrations/whatsapp', [Gym\IntegrationController::class, 'saveWhatsApp'], ['can:settings.update']);
             $r->post('/settings/integrations/test', [Gym\IntegrationController::class, 'retest'], ['can:settings.update']);
+            $r->post('/settings/integrations/whatsapp/send-test', [Gym\IntegrationController::class, 'sendTest'], ['can:settings.update']);
             $r->post('/settings/integrations/templates', [Gym\IntegrationController::class, 'templates'], ['can:settings.update']);
             $r->get('/messages', [Gym\MessageController::class, 'index'], ['can:communications.view']);
             $r->post('/messages/{id}/retry', [Gym\MessageController::class, 'retry'], ['can:communications.update']);
