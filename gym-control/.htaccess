@@ -1,0 +1,7 @@
+# Protección si la raíz del dominio apunta a esta carpeta en lugar de /public
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(\.env|\.git|src|config|database|storage|views|bin|tests|docs|resources|routes\.php) - [F,L]
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

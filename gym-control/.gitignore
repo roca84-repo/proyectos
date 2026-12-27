@@ -1,0 +1,8 @@
+.env
+node_modules/
+storage/logs/*
+storage/cache/*
+storage/app/private/*
+!storage/**/.gitkeep
+!storage/.htaccess
+.DS_Store

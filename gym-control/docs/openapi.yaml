@@ -1,0 +1,141 @@
+openapi: 3.0.3
+info:
+  title: GYM CONTROL · API v1
+  version: 1.0.0
+  description: |
+    API para dispositivos de control de acceso (torniquetes, lectores QR, tablets de recepción) y
+    sistemas externos.
+
+    **Autenticación.** Cada llave se crea en *Configuración → API y dispositivos*, pertenece a una
+    empresa y a una sola sucursal, y tiene permisos acotados. Envíala en el encabezado
+    `Authorization: Bearer gc_…`. La empresa y la sucursal salen de la llave: no se pueden indicar en la
+    petición. Revocar la llave la desactiva al instante.
+
+    **Límite.** 120 solicitudes por minuto por dirección IP.
+
+    **QR dinámico.** El código que muestra la credencial digital del socio (`GC1.…`) está firmado, vence
+    en 45 segundos y solo se acepta una vez. Cada validación queda registrada, autorizada o no.
+
+    **Semáforo.** `green` = permitir el paso, `yellow` = enviar a recepción (por ejemplo, saldo vencido),
+    `red` = negar. El campo `open` indica directamente si el torniquete debe abrir.
+servers:
+  - url: https://gym.example.com/api/v1
+security:
+  - bearer: []
+paths:
+  /access/validate:
+    post:
+      summary: Validar un QR y registrar el acceso
+      description: Requiere el permiso `access.validate`. Si el resultado es verde se registra la asistencia y, en planes por visitas, se descuenta una. Una segunda lectura dentro del intervalo configurado se responde como `duplicate` y no descuenta otra visita.
+      operationId: validateAccess
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 200, example: GC1.AAAAAQAAAAJn8x1Aq2vN3k1sT0g.8Jq0wZr2XyH6mQ1cR9tLqA }
+      responses:
+        '200':
+          description: Resultado de la validación (incluye rechazos).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessResult' }
+              examples:
+                autorizado:
+                  value: { result: granted, color: green, open: true, label: Acceso autorizado, reasons: ['Vigente hasta 31/12/2026'], recorded: true,
+                           member: { id: 12, number: 1012, name: Ana López, plan: Mensual, ends_on: 31/12/2026, visits_left: null } }
+                vencido:
+                  value: { result: denied, color: red, open: false, label: Acceso rechazado, reasons: ['QR vencido: pide al socio que lo actualice en su teléfono'], recorded: true, member: null }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /members/{id}/access:
+    get:
+      summary: Consultar el derecho de acceso de un socio (sin registrar entrada)
+      description: Requiere el permiso `members.read`. Evalúa contra la sucursal de la llave.
+      operationId: memberAccess
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Semáforo actual.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /attendances:
+    get:
+      summary: Asistencias de la sucursal de la llave
+      description: Requiere el permiso `attendance.read`. Rango máximo de 31 días, 100 registros por página.
+      operationId: attendances
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Fecha local inicial (AAAA-MM-DD). Por defecto, hoy.' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Fecha local final. Por defecto, igual a from.' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: Lista paginada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        at: { type: string, format: date-time }
+                        result: { type: string, enum: [granted, authorized] }
+                        method: { type: string, enum: [qr, manual, api] }
+                        member:
+                          type: object
+                          properties: { id: { type: integer }, number: { type: integer }, name: { type: string } }
+                  meta:
+                    type: object
+                    properties: { page: { type: integer }, per_page: { type: integer }, total: { type: integer } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: 'gc_ + 48 hex' }
+  schemas:
+    AccessResult:
+      type: object
+      properties:
+        result: { type: string, enum: [granted, authorized, duplicate, review, denied] }
+        color: { type: string, enum: [green, yellow, red] }
+        open: { type: boolean, description: Abrir el torniquete. }
+        label: { type: string }
+        reasons: { type: array, items: { type: string } }
+        recorded: { type: boolean, description: Si el intento quedó registrado. }
+        member:
+          nullable: true
+          type: object
+          properties:
+            id: { type: integer }
+            number: { type: integer }
+            name: { type: string }
+            plan: { type: string, nullable: true }
+            ends_on: { type: string, nullable: true, description: dd/mm/aaaa }
+            visits_left: { type: integer, nullable: true, description: null = ilimitadas }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+        fields: { type: object, additionalProperties: { type: array, items: { type: string } } }
+  responses:
+    Unauthorized: { description: Llave ausente, inválida o revocada., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: La llave no tiene el permiso o la empresa/sucursal no está activa., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: No existe en la empresa de la llave., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Invalid: { description: Datos inválidos., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooMany: { description: Límite de solicitudes excedido., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }

@@ -1,0 +1,21 @@
+{
+  "name": "gym-control-assets",
+  "private": true,
+  "description": "Solo para compilar CSS/JS en desarrollo. El servidor no necesita Node.",
+  "scripts": {
+    "build:css": "tailwindcss -i resources/css/app.css -o public/assets/app.css --minify",
+    "build:js": "esbuild resources/js/app.js --bundle --minify --format=iife --outfile=public/assets/app.js",
+    "vendor": "mkdir -p public/assets/vendor && cp node_modules/alpinejs/dist/cdn.min.js public/assets/vendor/alpine.min.js && cp node_modules/jsqr/dist/jsQR.js public/assets/vendor/jsqr.min.js && cp node_modules/swagger-ui-dist/swagger-ui-bundle.js node_modules/swagger-ui-dist/swagger-ui.css public/assets/vendor/ && cp resources/js/apidocs.js public/assets/vendor/apidocs.js",
+    "build": "npm run build:css && npm run build:js && npm run vendor"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0",
+    "esbuild": "^0.24.0",
+    "alpinejs": "^3.14.0",
+    "chart.js": "^4.4.0",
+    "qrcode-generator": "^1.4.4",
+    "jsqr": "^1.4.0",
+    "swagger-ui-dist": "^5.0.0"
+  }
+}
