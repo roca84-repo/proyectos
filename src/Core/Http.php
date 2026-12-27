@@ -141,7 +141,12 @@ final class Response
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'Permissions-Policy' => 'camera=(self), geolocation=()',
             'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+            // Las páginas con datos no se guardan en caché: tras cerrar sesión, «Atrás» no muestra información.
+            'Cache-Control' => 'no-store, private',
         ];
+        if (function_exists('header_remove')) {
+            header_remove('X-Powered-By'); // no anunciar la versión de PHP
+        }
         foreach ($this->headers + $defaults as $k => $v) {
             header("$k: $v");
         }
