@@ -18,7 +18,7 @@ final class MessageService
     /** key => [nombre, categoría de preferencia, variables del cuerpo, texto sugerido para Meta, lleva botón de pago] */
     public const TEMPLATES = [
         'welcome' => ['Bienvenida', 'general', ['nombre', 'gimnasio'],
-            '¡Hola {{1}}! Te damos la bienvenida a {{2}}. Por aquí te avisaremos de tus pagos y clases.', false],
+            '¡Hola {{1}}! Te damos la bienvenida a {{2}}. Por aquí te avisaremos sobre tu membresía y tus pagos.', false],
         'expiry_reminder' => ['Recordatorio de vencimiento', 'billing', ['nombre', 'plan', 'fecha de vencimiento', 'gimnasio'],
             'Hola {{1}}, tu membresía {{2}} vence el {{3}}. En {{4}} te esperamos: toca «Pagar» para renovarla en línea.', true],
         'membership_expired' => ['Membresía vencida', 'billing', ['nombre', 'plan', 'fecha de vencimiento', 'gimnasio'],
@@ -34,8 +34,14 @@ final class MessageService
         'birthday' => ['Cumpleaños', 'marketing', ['nombre', 'gimnasio'],
             '¡Feliz cumpleaños, {{1}}! Todo el equipo de {{2}} te desea un gran año.', false],
     ];
+    /** Texto sugerido cuando el gimnasio no usa la liga de pago: el socio pasa a Administración. */
+    public const NO_LINK_BODIES = [
+        'expiry_reminder' => 'Hola {{1}}, tu membresía {{2}} vence el {{3}}. Para renovarla, pasa a Administración de {{4}}. ¡Te esperamos!',
+        'membership_expired' => 'Hola {{1}}, te informamos que tu membresía {{2}} venció el {{3}}. Para renovarla, pasa a Administración de {{4}}. ¡Te esperamos!',
+        'recovery' => 'Hola {{1}}, te extrañamos en {{2}}. Vuelve a entrenar: pasa a Administración y reactiva tu membresía.',
+    ];
     public const CATEGORIES = ['billing' => 'Pagos y vencimientos', 'classes' => 'Reservas y clases', 'marketing' => 'Promociones y felicitaciones', 'general' => 'Avisos generales'];
-    public const DEFAULT_RULES = ['expiry_days' => [3, 0], 'expired_days' => 1, 'class_hours' => 2, 'window_from' => 9, 'window_to' => 20, 'birthday' => true];
+    public const DEFAULT_RULES = ['expiry_days' => [3, 0], 'expired_days' => 1, 'class_hours' => 2, 'window_from' => 9, 'window_to' => 20, 'birthday' => true, 'pay_link' => true];
     public const STATUS = ['queued' => 'En cola', 'sending' => 'Enviando', 'sent' => 'Enviado', 'delivered' => 'Entregado', 'read' => 'Leído', 'failed' => 'Falló', 'cancelled' => 'Cancelado'];
     private const MAX_ATTEMPTS = 4;
 
@@ -57,7 +63,7 @@ final class MessageService
         rsort($days);
         $r = ['expiry_days' => array_slice($days, 0, 4), 'expired_days' => max(0, min(30, (int) ($d['expired_days'] ?? 1))),
             'class_hours' => max(0, min(24, (int) ($d['class_hours'] ?? 2))), 'window_from' => max(0, min(23, (int) ($d['window_from'] ?? 9))),
-            'window_to' => max(1, min(24, (int) ($d['window_to'] ?? 20))), 'birthday' => !empty($d['birthday'])];
+            'window_to' => max(1, min(24, (int) ($d['window_to'] ?? 20))), 'birthday' => !empty($d['birthday']), 'pay_link' => !empty($d['pay_link'])];
         if ($r['window_to'] <= $r['window_from']) {
             throw new \DomainException('El horario de envío debe terminar después de empezar.');
         }
@@ -76,7 +82,11 @@ final class MessageService
             $rows[$t['key']] = $t;
         }
         $out = [];
+        $payLink = (bool) $this->rules($orgId)['pay_link'];
         foreach (self::TEMPLATES as $key => [$name, $cat, $vars, $body, $button]) {
+            if ($button && !$payLink) {
+                [$body, $button] = [self::NO_LINK_BODIES[$key] ?? $body, false];
+            }
             $t = $rows[$key] ?? ['meta_name' => null, 'language' => 'es_MX', 'enabled' => 0];
             $out[$key] = ['key' => $key, 'name' => $name, 'category' => $cat, 'vars' => $vars, 'body' => $body, 'button' => $button,
                 'meta_name' => $t['meta_name'], 'language' => $t['language'], 'enabled' => (bool) $t['enabled'] && $t['meta_name']];
@@ -413,6 +423,7 @@ final class MessageService
                 foreach ($ch['value']['statuses'] ?? [] as $st) {
                     $msg = $this->db->one('SELECT id, status FROM messages WHERE provider_message_id = ? AND organization_id = ?', [(string) ($st['id'] ?? ''), $orgId]);
                     if (!$msg) {
+                        $n += $this->applyTestStatus($orgId, $st, $order);
                         continue;
                     }
                     $new = (string) ($st['status'] ?? '');
@@ -429,5 +440,41 @@ final class MessageService
             }
         }
         return $n;
+    }
+
+    /** Registra un mensaje de prueba enviado desde Integraciones para seguir su estado. */
+    public function recordTest(int $orgId, string $to, string $template, ?string $messageId, ?string $error): void
+    {
+        $now = Database::now();
+        $this->db->insert('whatsapp_test_sends', ['organization_id' => $orgId, 'provider_message_id' => $messageId,
+            'phone_masked' => substr($to, 0, 2) . ' …' . substr($to, -4), 'template' => mb_substr($template, 0, 80),
+            'status' => $messageId ? 'sent' : 'failed', 'error' => $error ? mb_substr($error, 0, 500) : null, 'created_at' => $now, 'updated_at' => $now]);
+    }
+
+    /** @return list<array<string,mixed>> Últimas pruebas con su estado en Meta. */
+    public function recentTests(int $orgId, int $limit = 5): array
+    {
+        return $this->db->all('SELECT phone_masked, template, status, error, created_at, updated_at FROM whatsapp_test_sends WHERE organization_id = ? ORDER BY id DESC LIMIT ' . max(1, min(20, $limit)), [$orgId]);
+    }
+
+    private function applyTestStatus(int $orgId, array $st, array $order): int
+    {
+        $t = $this->db->one('SELECT id, status FROM whatsapp_test_sends WHERE provider_message_id = ? AND organization_id = ?', [(string) ($st['id'] ?? ''), $orgId]);
+        if (!$t) {
+            return 0;
+        }
+        $new = (string) ($st['status'] ?? '');
+        if ($new === 'failed') {
+            $err = $st['errors'][0] ?? [];
+            $detail = $err['error_data']['details'] ?? '';
+            $text = trim(($err['code'] ?? '') . ' ' . ($err['title'] ?? $err['message'] ?? '') . ($detail ? ' — ' . $detail : ''));
+            $this->db->update('whatsapp_test_sends', ['status' => 'failed', 'error' => mb_substr($text, 0, 500), 'updated_at' => Database::now()], ['id' => $t['id']]);
+            return 1;
+        }
+        if (isset($order[$new]) && ($order[$t['status']] ?? 0) < $order[$new]) {
+            $this->db->update('whatsapp_test_sends', ['status' => $new, 'updated_at' => Database::now()], ['id' => $t['id']]);
+            return 1;
+        }
+        return 0;
     }
 }

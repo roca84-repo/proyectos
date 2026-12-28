@@ -324,7 +324,7 @@ final class OnlineTest extends Phase5Case
             $t[$k] = ['meta_name' => $n, 'language' => 'es_MX', 'enabled' => '1'];
         }
         $a->post('/app/settings/integrations/templates', ['t' => $t, 'rules' => ['expiry_days' => '3, 0', 'expired_days' => '1', 'class_hours' => '0',
-            'window_from' => '0', 'window_to' => '24', 'birthday' => '']]);
+            'window_from' => '0', 'window_to' => '24', 'birthday' => '', 'pay_link' => '1']]);
         $monthly = $this->plan($a, 'Mensual en línea', 600, ['online_sale' => '1']);
         $quarter = $this->plan($a, 'Trimestral en línea', 1500, ['online_sale' => '1']);
         $this->plan($a, 'Plan solo en recepción', 400);
@@ -447,6 +447,31 @@ final class OnlineTest extends Phase5Case
         $h->on('POST', '#/1234567890/messages$#', [400, ['error' => ['code' => 131042, 'message' => 'Business eligibility payment issue']]]);
         $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'hello_world']);
         $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'Meta no envió'), 'Muestra el error de Meta');
+        // Meta avisa por webhook que la primera prueba no se entregó: se guarda el motivo y se ve en pantalla.
+        $org = Fixtures::$f['orgA'];
+        $msg = $this->app->make(\App\Domain\Messaging\MessageService::class);
+        $n = $msg->applyStatuses($org, ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.PRUEBA', 'status' => 'failed',
+            'errors' => [['code' => 131049, 'title' => 'Meta chose not to deliver', 'error_data' => ['details' => 'healthy ecosystem']]]]]]]]]]]);
+        $this->assertTrue($n >= 1, 'Aplica el estado a la prueba');
+        $page = $a->get('/app/settings/integrations')->body;
+        $this->assertTrue(str_contains($page, 'Últimas pruebas') && str_contains($page, '131049') && str_contains($page, 'No entregado'), 'Muestra por qué no llegó');
+        // Sin liga de pago: el aviso pide pasar a Administración y no manda botón.
+        $a->post('/app/settings/integrations/templates', ['t' => ['expiry_reminder' => ['meta_name' => 'recordatorio_vencimiento', 'language' => 'es_MX']],
+            'rules' => ['expiry_days' => '3, 0', 'expired_days' => 1, 'class_hours' => 0, 'window_from' => 9, 'window_to' => 20]]);
+        $this->assertTrue(str_contains($a->get('/app/settings/integrations')->body, 'pasa a Administración'), 'Sugiere el texto sin liga');
+        $h->on('POST', '#/1234567890/messages$#', [200, ['messages' => [['id' => 'wamid.SINLIGA']]]]);
+        $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'expiry_reminder']);
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame(['body'], array_column($sent['template']['components'], 'type'), 'Sin botón de pago');
+        $t = [];
+        foreach (['expiry_reminder' => 'recordatorio_vencimiento', 'membership_expired' => 'membresia_vencida', 'payment_confirmation' => 'confirmacion_pago',
+            'booking_confirmation' => 'confirmacion_reserva', 'welcome' => 'bienvenida'] as $k => $n) {
+            $t[$k] = ['meta_name' => $n, 'language' => 'es_MX', 'enabled' => '1'];
+        }
+        $a->post('/app/settings/integrations/templates', ['t' => $t, 'rules' => ['expiry_days' => '3, 0', 'expired_days' => '1', 'class_hours' => '0',
+            'window_from' => '0', 'window_to' => '24', 'birthday' => '', 'pay_link' => '1']]); // como las esperan las demás pruebas
+        $other = $msg->applyStatuses(Fixtures::$f['orgB'], ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.PRUEBA', 'status' => 'read']]]]]]]]);
+        $this->assertSame(0, $other, 'Otra empresa no puede cambiar las pruebas ajenas');
     }
 
     public function testConsentRequired(): void

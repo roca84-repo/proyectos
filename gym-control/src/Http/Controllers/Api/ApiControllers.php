@@ -312,3 +312,12 @@ final class KioskController extends Controller
         return $res;
     }
 }
+
+/** Aviso de privacidad público de la plataforma (lo piden Meta y Mercado Pago). */
+final class LegalController extends Controller
+{
+    public function privacy(Request $r): Response
+    {
+        return view('public/privacy', ['updated' => '27 de diciembre de 2026']);
+    }
+}

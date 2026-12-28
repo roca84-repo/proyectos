@@ -83,6 +83,23 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
       </select></div>
     <button class="btn btn-primary">Enviar prueba</button>
   </div>
+  <?php if (!empty($tests)): $stLabel = ['sent' => ['Enviado a Meta', 'badge-gray'], 'delivered' => ['Entregado', 'badge-green'], 'read' => ['Leído', 'badge-green'], 'failed' => ['No entregado', 'badge-red']]; ?>
+  <div class="border-t border-slate-100 pt-3">
+    <h3 class="text-sm font-semibold">Últimas pruebas</h3>
+    <p class="text-xs text-slate-500">«Enviado a Meta» significa que Meta lo aceptó; cambia a «Entregado» o «No entregado» cuando Meta avisa por el webhook (en Meta debe estar suscrito el campo «messages»).</p>
+    <ul class="mt-2 divide-y divide-slate-100 text-sm">
+      <?php foreach ($tests as $t): [$lbl, $cls] = $stLabel[$t['status']] ?? [$t['status'], 'badge-gray']; ?>
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          <span class="font-mono text-xs text-slate-500"><?= e(local_dt($t['created_at'], 'd/m H:i')) ?></span>
+          <span><?= e($t['phone_masked']) ?></span>
+          <span class="font-mono text-xs"><?= e($t['template']) ?></span>
+          <span class="badge <?= $cls ?>"><?= e($lbl) ?></span>
+          <?php if ($t['error']): ?><span class="w-full text-xs text-red-700"><?= e($t['error']) ?></span><?php endif ?>
+        </li>
+      <?php endforeach ?>
+    </ul>
+  </div>
+  <?php endif ?>
 </form>
 <?php endif ?>
 
@@ -114,6 +131,8 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
       <?= ui_field('rules[window_to]', 'hasta (h)', $rules['window_to'], ['type' => 'number', 'min' => 1, 'max' => 24]) ?>
     </div>
   </div>
+  <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="rules[pay_link]" value="1" class="checkbox mt-0.5" <?= $rules['pay_link'] ? 'checked' : '' ?>>
+    <span>Incluir botón «Pagar» con liga de pago en los avisos de vencimiento y recuperación<span class="block text-xs text-slate-500">Si lo desactivas, el texto sugerido pide al socio pasar a Administración y GYM CONTROL ya no manda el botón (la plantilla en Meta no debe llevarlo).</span></span></label>
   <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="rules[birthday]" value="1" class="checkbox" <?= $rules['birthday'] ? 'checked' : '' ?>> Felicitar a los socios en su cumpleaños</label>
   <p class="text-sm text-slate-600">Si un socio paga antes de que salga su recordatorio, el recordatorio se cancela solo y recibe la confirmación de pago.</p>
   <button class="btn btn-primary">Guardar plantillas y reglas</button>

@@ -25,7 +25,7 @@ final class IntegrationController extends GymController
         $org = tenant()->id();
         $msg = $this->service(MessageService::class);
         return view('gym/settings_integrations', ['wa' => $this->ints()->get($org, 'whatsapp'), 'mp' => $this->ints()->get($org, 'mercadopago'),
-            'templates' => $msg->templates($org), 'rules' => $msg->rules($org),
+            'templates' => $msg->templates($org), 'rules' => $msg->rules($org), 'tests' => $msg->recentTests($org),
             'onlinePlans' => $this->t()->all("SELECT name, price FROM membership_plans WHERE organization_id = :org AND status = 'active' AND online_sale = 1 ORDER BY price")]);
     }
 
@@ -106,7 +106,8 @@ final class IntegrationController extends GymController
         }
         $res = $this->service(WhatsApp::class)->sendTemplate($cfg['secrets']['access_token'], (string) $cfg['settings']['phone_number_id'], $to, $name, $lang, $params, $button);
         app()->audit()->log('whatsapp.test_sent', 'integration', null, null, ['to' => substr($to, 0, 4) . '…' . substr($to, -4), 'template' => $name, 'ok' => $res['ok']]);
-        $res['ok'] ? flash('success', "Mensaje de prueba enviado a {$d['test_phone']} con la plantilla «{$name}». Revisa ese WhatsApp en unos segundos.")
+        $this->service(MessageService::class)->recordTest($org, $to, $name, $res['ok'] ? $res['id'] : null, $res['ok'] ? null : $res['error']);
+        $res['ok'] ? flash('success', "Mensaje de prueba enviado a {$d['test_phone']} con la plantilla «{$name}». Revisa ese WhatsApp en unos segundos; abajo verás si Meta lo entregó.")
             : flash('error', 'Meta no envió el mensaje de prueba: ' . $res['error']);
         return redirect('/app/settings/integrations#prueba-wa');
     }
