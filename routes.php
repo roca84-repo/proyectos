@@ -11,6 +11,7 @@ use App\Http\Controllers\Saas;
 
 return function (Router $r): void {
     // Sin sesión ni CSRF: credencial pública del socio y API para dispositivos.
+    $r->get('/privacidad', [Api\LegalController::class, 'privacy']);
     $r->get('/credencial', [Api\CredentialController::class, 'show']);
     $r->get('/credencial/code', [Api\CredentialController::class, 'code']);
     // Portal del socio (PWA): sin sesión; el socio se identifica con su enlace personal.
