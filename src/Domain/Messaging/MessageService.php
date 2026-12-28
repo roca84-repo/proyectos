@@ -18,7 +18,7 @@ final class MessageService
     /** key => [nombre, categoría de preferencia, variables del cuerpo, texto sugerido para Meta, lleva botón de pago] */
     public const TEMPLATES = [
         'welcome' => ['Bienvenida', 'general', ['nombre', 'gimnasio'],
-            '¡Hola {{1}}! Te damos la bienvenida a {{2}}. Por aquí te avisaremos de tus pagos y clases.', false],
+            '¡Hola {{1}}! Te damos la bienvenida a {{2}}. Por aquí te avisaremos sobre tu membresía y tus pagos.', false],
         'expiry_reminder' => ['Recordatorio de vencimiento', 'billing', ['nombre', 'plan', 'fecha de vencimiento', 'gimnasio'],
             'Hola {{1}}, tu membresía {{2}} vence el {{3}}. En {{4}} te esperamos: toca «Pagar» para renovarla en línea.', true],
         'membership_expired' => ['Membresía vencida', 'billing', ['nombre', 'plan', 'fecha de vencimiento', 'gimnasio'],
@@ -34,8 +34,14 @@ final class MessageService
         'birthday' => ['Cumpleaños', 'marketing', ['nombre', 'gimnasio'],
             '¡Feliz cumpleaños, {{1}}! Todo el equipo de {{2}} te desea un gran año.', false],
     ];
+    /** Texto sugerido cuando el gimnasio no usa la liga de pago: el socio pasa a Administración. */
+    public const NO_LINK_BODIES = [
+        'expiry_reminder' => 'Hola {{1}}, tu membresía {{2}} vence el {{3}}. Para renovarla, pasa a Administración de {{4}}. ¡Te esperamos!',
+        'membership_expired' => 'Hola {{1}}, te informamos que tu membresía {{2}} venció el {{3}}. Para renovarla, pasa a Administración de {{4}}. ¡Te esperamos!',
+        'recovery' => 'Hola {{1}}, te extrañamos en {{2}}. Vuelve a entrenar: pasa a Administración y reactiva tu membresía.',
+    ];
     public const CATEGORIES = ['billing' => 'Pagos y vencimientos', 'classes' => 'Reservas y clases', 'marketing' => 'Promociones y felicitaciones', 'general' => 'Avisos generales'];
-    public const DEFAULT_RULES = ['expiry_days' => [3, 0], 'expired_days' => 1, 'class_hours' => 2, 'window_from' => 9, 'window_to' => 20, 'birthday' => true];
+    public const DEFAULT_RULES = ['expiry_days' => [3, 0], 'expired_days' => 1, 'class_hours' => 2, 'window_from' => 9, 'window_to' => 20, 'birthday' => true, 'pay_link' => true];
     public const STATUS = ['queued' => 'En cola', 'sending' => 'Enviando', 'sent' => 'Enviado', 'delivered' => 'Entregado', 'read' => 'Leído', 'failed' => 'Falló', 'cancelled' => 'Cancelado'];
     private const MAX_ATTEMPTS = 4;
 
@@ -57,7 +63,7 @@ final class MessageService
         rsort($days);
         $r = ['expiry_days' => array_slice($days, 0, 4), 'expired_days' => max(0, min(30, (int) ($d['expired_days'] ?? 1))),
             'class_hours' => max(0, min(24, (int) ($d['class_hours'] ?? 2))), 'window_from' => max(0, min(23, (int) ($d['window_from'] ?? 9))),
-            'window_to' => max(1, min(24, (int) ($d['window_to'] ?? 20))), 'birthday' => !empty($d['birthday'])];
+            'window_to' => max(1, min(24, (int) ($d['window_to'] ?? 20))), 'birthday' => !empty($d['birthday']), 'pay_link' => !empty($d['pay_link'])];
         if ($r['window_to'] <= $r['window_from']) {
             throw new \DomainException('El horario de envío debe terminar después de empezar.');
         }
@@ -76,7 +82,11 @@ final class MessageService
             $rows[$t['key']] = $t;
         }
         $out = [];
+        $payLink = (bool) $this->rules($orgId)['pay_link'];
         foreach (self::TEMPLATES as $key => [$name, $cat, $vars, $body, $button]) {
+            if ($button && !$payLink) {
+                [$body, $button] = [self::NO_LINK_BODIES[$key] ?? $body, false];
+            }
             $t = $rows[$key] ?? ['meta_name' => null, 'language' => 'es_MX', 'enabled' => 0];
             $out[$key] = ['key' => $key, 'name' => $name, 'category' => $cat, 'vars' => $vars, 'body' => $body, 'button' => $button,
                 'meta_name' => $t['meta_name'], 'language' => $t['language'], 'enabled' => (bool) $t['enabled'] && $t['meta_name']];

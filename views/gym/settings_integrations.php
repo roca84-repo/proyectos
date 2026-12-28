@@ -131,6 +131,8 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
       <?= ui_field('rules[window_to]', 'hasta (h)', $rules['window_to'], ['type' => 'number', 'min' => 1, 'max' => 24]) ?>
     </div>
   </div>
+  <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="rules[pay_link]" value="1" class="checkbox mt-0.5" <?= $rules['pay_link'] ? 'checked' : '' ?>>
+    <span>Incluir botón «Pagar» con liga de pago en los avisos de vencimiento y recuperación<span class="block text-xs text-slate-500">Si lo desactivas, el texto sugerido pide al socio pasar a Administración y GYM CONTROL ya no manda el botón (la plantilla en Meta no debe llevarlo).</span></span></label>
   <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="rules[birthday]" value="1" class="checkbox" <?= $rules['birthday'] ? 'checked' : '' ?>> Felicitar a los socios en su cumpleaños</label>
   <p class="text-sm text-slate-600">Si un socio paga antes de que salga su recordatorio, el recordatorio se cancela solo y recibe la confirmación de pago.</p>
   <button class="btn btn-primary">Guardar plantillas y reglas</button>
