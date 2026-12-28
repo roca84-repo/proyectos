@@ -447,6 +447,16 @@ final class OnlineTest extends Phase5Case
         $h->on('POST', '#/1234567890/messages$#', [400, ['error' => ['code' => 131042, 'message' => 'Business eligibility payment issue']]]);
         $a->post('/app/settings/integrations/whatsapp/send-test', ['test_phone' => '9931112233', 'test_template' => 'hello_world']);
         $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'Meta no envió'), 'Muestra el error de Meta');
+        // Meta avisa por webhook que la primera prueba no se entregó: se guarda el motivo y se ve en pantalla.
+        $org = Fixtures::$f['orgA'];
+        $msg = $this->app->make(\App\Domain\Messaging\MessageService::class);
+        $n = $msg->applyStatuses($org, ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.PRUEBA', 'status' => 'failed',
+            'errors' => [['code' => 131049, 'title' => 'Meta chose not to deliver', 'error_data' => ['details' => 'healthy ecosystem']]]]]]]]]]]);
+        $this->assertTrue($n >= 1, 'Aplica el estado a la prueba');
+        $page = $a->get('/app/settings/integrations')->body;
+        $this->assertTrue(str_contains($page, 'Últimas pruebas') && str_contains($page, '131049') && str_contains($page, 'No entregado'), 'Muestra por qué no llegó');
+        $other = $msg->applyStatuses(Fixtures::$f['orgB'], ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.PRUEBA', 'status' => 'read']]]]]]]]);
+        $this->assertSame(0, $other, 'Otra empresa no puede cambiar las pruebas ajenas');
     }
 
     public function testConsentRequired(): void

@@ -413,6 +413,7 @@ final class MessageService
                 foreach ($ch['value']['statuses'] ?? [] as $st) {
                     $msg = $this->db->one('SELECT id, status FROM messages WHERE provider_message_id = ? AND organization_id = ?', [(string) ($st['id'] ?? ''), $orgId]);
                     if (!$msg) {
+                        $n += $this->applyTestStatus($orgId, $st, $order);
                         continue;
                     }
                     $new = (string) ($st['status'] ?? '');
@@ -429,5 +430,41 @@ final class MessageService
             }
         }
         return $n;
+    }
+
+    /** Registra un mensaje de prueba enviado desde Integraciones para seguir su estado. */
+    public function recordTest(int $orgId, string $to, string $template, ?string $messageId, ?string $error): void
+    {
+        $now = Database::now();
+        $this->db->insert('whatsapp_test_sends', ['organization_id' => $orgId, 'provider_message_id' => $messageId,
+            'phone_masked' => substr($to, 0, 2) . ' …' . substr($to, -4), 'template' => mb_substr($template, 0, 80),
+            'status' => $messageId ? 'sent' : 'failed', 'error' => $error ? mb_substr($error, 0, 500) : null, 'created_at' => $now, 'updated_at' => $now]);
+    }
+
+    /** @return list<array<string,mixed>> Últimas pruebas con su estado en Meta. */
+    public function recentTests(int $orgId, int $limit = 5): array
+    {
+        return $this->db->all('SELECT phone_masked, template, status, error, created_at, updated_at FROM whatsapp_test_sends WHERE organization_id = ? ORDER BY id DESC LIMIT ' . max(1, min(20, $limit)), [$orgId]);
+    }
+
+    private function applyTestStatus(int $orgId, array $st, array $order): int
+    {
+        $t = $this->db->one('SELECT id, status FROM whatsapp_test_sends WHERE provider_message_id = ? AND organization_id = ?', [(string) ($st['id'] ?? ''), $orgId]);
+        if (!$t) {
+            return 0;
+        }
+        $new = (string) ($st['status'] ?? '');
+        if ($new === 'failed') {
+            $err = $st['errors'][0] ?? [];
+            $detail = $err['error_data']['details'] ?? '';
+            $text = trim(($err['code'] ?? '') . ' ' . ($err['title'] ?? $err['message'] ?? '') . ($detail ? ' — ' . $detail : ''));
+            $this->db->update('whatsapp_test_sends', ['status' => 'failed', 'error' => mb_substr($text, 0, 500), 'updated_at' => Database::now()], ['id' => $t['id']]);
+            return 1;
+        }
+        if (isset($order[$new]) && ($order[$t['status']] ?? 0) < $order[$new]) {
+            $this->db->update('whatsapp_test_sends', ['status' => $new, 'updated_at' => Database::now()], ['id' => $t['id']]);
+            return 1;
+        }
+        return 0;
     }
 }

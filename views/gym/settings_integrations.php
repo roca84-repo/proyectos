@@ -83,6 +83,23 @@ $cats = App\Domain\Messaging\MessageService::CATEGORIES;
       </select></div>
     <button class="btn btn-primary">Enviar prueba</button>
   </div>
+  <?php if (!empty($tests)): $stLabel = ['sent' => ['Enviado a Meta', 'badge-gray'], 'delivered' => ['Entregado', 'badge-green'], 'read' => ['Leído', 'badge-green'], 'failed' => ['No entregado', 'badge-red']]; ?>
+  <div class="border-t border-slate-100 pt-3">
+    <h3 class="text-sm font-semibold">Últimas pruebas</h3>
+    <p class="text-xs text-slate-500">«Enviado a Meta» significa que Meta lo aceptó; cambia a «Entregado» o «No entregado» cuando Meta avisa por el webhook (en Meta debe estar suscrito el campo «messages»).</p>
+    <ul class="mt-2 divide-y divide-slate-100 text-sm">
+      <?php foreach ($tests as $t): [$lbl, $cls] = $stLabel[$t['status']] ?? [$t['status'], 'badge-gray']; ?>
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          <span class="font-mono text-xs text-slate-500"><?= e(local_dt($t['created_at'], 'd/m H:i')) ?></span>
+          <span><?= e($t['phone_masked']) ?></span>
+          <span class="font-mono text-xs"><?= e($t['template']) ?></span>
+          <span class="badge <?= $cls ?>"><?= e($lbl) ?></span>
+          <?php if ($t['error']): ?><span class="w-full text-xs text-red-700"><?= e($t['error']) ?></span><?php endif ?>
+        </li>
+      <?php endforeach ?>
+    </ul>
+  </div>
+  <?php endif ?>
 </form>
 <?php endif ?>
 
