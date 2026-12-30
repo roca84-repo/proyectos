@@ -177,6 +177,26 @@ document.addEventListener('alpine:init', () => {
     fmt(v) { return mxn.format(Number(v) || 0); },
   }));
   // Recepción: lector USB (teclado) o cámara, búsqueda manual y semáforo.
+  // Filtros que se aplican mientras escribes: pide la misma página y reemplaza solo los resultados.
+  window.Alpine.data('liveFilter', (target) => ({
+    busy: false, ctl: null,
+    async run() {
+      const url = new URL(window.location.pathname, window.location.origin);
+      for (const [k, v] of new FormData(this.$el)) { if (String(v).trim() !== '') url.searchParams.append(k, v); }
+      if (this.ctl) this.ctl.abort();
+      this.ctl = new AbortController(); this.busy = true;
+      try {
+        const res = await fetch(url, { signal: this.ctl.signal, credentials: 'same-origin', headers: { Accept: 'text/html' } });
+        if (!res.ok) throw new Error(String(res.status));
+        const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').getElementById(target);
+        const cur = document.getElementById(target);
+        if (fresh && cur) cur.replaceWith(fresh);
+        window.history.replaceState(null, '', url);
+      } catch (e) {
+        if (e.name !== 'AbortError') window.location.assign(url); // si algo falla, carga la página normal
+      } finally { this.busy = false; }
+    },
+  }));
   // Avisos del navegador (Windows, Android, Mac): vencimientos y cumpleaños aunque GYM CONTROL esté cerrado.
   window.Alpine.data('pushSetup', (cfg) => ({
     supported: false, permission: 'default', subscribed: false, busy: false, msg: '', err: '',

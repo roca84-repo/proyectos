@@ -307,6 +307,7 @@ return function (Router $r): void {
             $r->post('/messages/{id}/cancel', [Gym\MessageController::class, 'cancel'], ['can:communications.update']);
             $r->post('/members/{id}/pay-link', [Gym\MessageController::class, 'payLink'], ['can:payments.create']);
             $r->post('/members/{id}/consent', [Gym\MessageController::class, 'consent'], ['can:members.update']);
+            $r->post('/members/{id}/whatsapp-notice', [Gym\MessageController::class, 'sendNotice'], ['can:communications.create']);
             $r->get('/settings/api', [Gym\ApiTokenController::class, 'index'], ['can:settings.update']);
             $r->post('/settings/api', [Gym\ApiTokenController::class, 'store'], ['can:settings.update']);
             $r->post('/settings/api/{id}/revoke', [Gym\ApiTokenController::class, 'revoke'], ['can:settings.update']);

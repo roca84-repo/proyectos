@@ -332,6 +332,86 @@ final class MessageService
                 AND n.id <> mm.id AND n.status IN ('active','frozen') AND (n.ends_on IS NULL OR n.ends_on > mm.ends_on))", [$orgId, $date]);
     }
 
+    /** Avisos que el personal puede mandar a mano desde la ficha del socio. */
+    public const MANUAL = ['expiry_reminder', 'membership_expired', 'welcome', 'recovery', 'birthday'];
+
+    /**
+     * Avisos disponibles para enviar ahora a un socio, con el texto exacto que recibirá.
+     * @return array<string, array{name:string, ok:bool, why:?string, preview:string, vars:list<string>, related:?int, meta:array}>
+     */
+    public function manualOptions(int $orgId, int $memberId): array
+    {
+        $m = $this->db->one('SELECT * FROM members WHERE id = ? AND organization_id = ?', [$memberId, $orgId]);
+        if (!$m) {
+            return [];
+        }
+        $org = (string) $this->db->value('SELECT name FROM organizations WHERE id = ?', [$orgId]);
+        $mm = $this->db->one("SELECT mm.id, mm.ends_on, p.name AS plan FROM member_memberships mm JOIN membership_plans p ON p.id = mm.membership_plan_id
+            WHERE mm.organization_id = ? AND mm.member_id = ? AND mm.status IN ('active','expired','frozen') AND mm.ends_on IS NOT NULL ORDER BY mm.ends_on DESC, mm.id DESC LIMIT 1",
+            [$orgId, $memberId]);
+        $today = today_local((string) $this->db->value('SELECT timezone FROM organizations WHERE id = ?', [$orgId]) ?: 'America/Mexico_City');
+        $tpls = $this->templates($orgId);
+        $out = [];
+        foreach (self::MANUAL as $key) {
+            $t = $tpls[$key];
+            $vars = match ($key) {
+                'expiry_reminder', 'membership_expired' => $mm ? [$m['first_name'], $mm['plan'], local_date($mm['ends_on']), $org] : null,
+                default => [$m['first_name'], $org],
+            };
+            $why = null;
+            if (!$t['meta_name']) {
+                $why = 'Falta el nombre de la plantilla de Meta (Configuración › Integraciones).';
+            } elseif ($vars === null) {
+                $why = 'El socio no tiene una membresía con fecha de vencimiento.';
+            } elseif ($key === 'expiry_reminder' && $mm['ends_on'] < $today) {
+                $why = 'Su membresía ya venció: usa «Membresía vencida».';
+            } elseif ($key === 'membership_expired' && $mm['ends_on'] >= $today) {
+                $why = 'Su membresía sigue vigente: usa «Recordatorio de vencimiento».';
+            }
+            $vars ??= [];
+            $out[$key] = ['name' => $t['name'], 'ok' => $why === null, 'why' => $why, 'vars' => array_map('strval', $vars),
+                'preview' => preg_replace_callback('/\{\{(\d+)\}\}/', fn ($x) => $vars[(int) $x[1] - 1] ?? '', $t['body']),
+                'related' => in_array($key, ['expiry_reminder', 'membership_expired'], true) && $mm ? (int) $mm['id'] : null,
+                'meta' => $mm && in_array($key, ['expiry_reminder', 'membership_expired'], true) ? ['ends_on' => $mm['ends_on']] : []];
+        }
+        return $out;
+    }
+
+    /**
+     * Envía ahora mismo un aviso elegido por el personal. Pasa por la misma cola, registro y seguimiento de estado
+     * que los automáticos (aparece en Mensajes). Lanza DomainException con la razón si no se puede.
+     */
+    public function sendManual(int $orgId, int $memberId, string $key, ?callable $payLink = null): array
+    {
+        if (!in_array($key, self::MANUAL, true)) {
+            throw new \DomainException('Ese aviso no se puede enviar a mano.');
+        }
+        if (!$this->integrations->enabled($orgId, 'whatsapp')) {
+            throw new \DomainException('WhatsApp no está activo. Revísalo en Configuración › Integraciones.');
+        }
+        $m = $this->db->one('SELECT * FROM members WHERE id = ? AND organization_id = ?', [$memberId, $orgId]) ?? throw new \DomainException('El socio no existe.');
+        if (!(int) $m['whatsapp_opt_in']) {
+            throw new \DomainException('El socio no ha aceptado recibir mensajes de WhatsApp. Márcalo en «Avisos por WhatsApp» si ya te dio su permiso.');
+        }
+        $phone = WhatsApp::normalize($m['whatsapp'] ?: $m['phone']);
+        if (!$phone) {
+            throw new \DomainException('El socio no tiene un número de WhatsApp válido.');
+        }
+        $opt = $this->manualOptions($orgId, $memberId)[$key];
+        if (!$opt['ok']) {
+            throw new \DomainException($opt['why']);
+        }
+        $tpl = $this->templates($orgId)[$key];
+        $now = Database::now();
+        $id = $this->db->insert('messages', ['organization_id' => $orgId, 'member_id' => $memberId, 'channel' => 'whatsapp', 'template_key' => $key, 'to_phone' => $phone,
+            'params' => json_encode(['vars' => $opt['vars'], 'button' => $tpl['button'] && $payLink ? $payLink($orgId, $memberId) : null,
+                'meta' => $opt['meta'] + ['manual' => true]], JSON_UNESCAPED_UNICODE),
+            'preview' => mb_substr($opt['preview'], 0, 1000), 'status' => 'sending', 'scheduled_for' => $now,
+            'related_type' => $opt['related'] ? 'membership' : null, 'related_id' => $opt['related'], 'created_by' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
+        $this->sendOne($this->db->one('SELECT * FROM messages WHERE id = ?', [$id]));
+        return $this->db->one('SELECT id, status, error, cancel_reason, to_phone, preview FROM messages WHERE id = ?', [$id]);
+    }
+
     /** Envía los mensajes que ya tocan. Reintenta errores temporales con espera creciente. @return array{sent:int, failed:int, cancelled:int} */
     public function dispatch(int $limit = 40): array
     {
@@ -374,7 +454,8 @@ final class MessageService
         }
         $wa = $this->integrations->get($org, 'whatsapp');
         $tpl = $this->templates($org)[$m['template_key']] ?? null;
-        if (!$wa['enabled'] || !$tpl || !$tpl['enabled']) {
+        $manual = !empty($params['meta']['manual']);
+        if (!$wa['enabled'] || !$tpl || !$tpl['meta_name'] || (!$manual && !$tpl['enabled'])) {
             return $cancel('WhatsApp o la plantilla se desactivaron');
         }
         $r = $this->wa->sendTemplate($wa['secrets']['access_token'], (string) $wa['settings']['phone_number_id'], $m['to_phone'], (string) $tpl['meta_name'],

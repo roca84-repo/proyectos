@@ -35,8 +35,8 @@ $sem = function (array $m) use ($today): array {
     <?php endif ?>
   </div>
 </div>
-<form method="get" class="card mb-4 grid gap-3 md:grid-cols-6">
-  <input type="search" name="q" value="<?= e($filters['q']) ?>" placeholder="Nombre, número, teléfono o correo" class="input md:col-span-2" aria-label="Buscar" autofocus>
+<form method="get" class="card mb-4 grid gap-3 md:grid-cols-5" x-data="liveFilter('members-results')" @input.debounce.300ms="run()" @submit.prevent="run()" role="search">
+  <input type="search" name="q" value="<?= e($filters['q']) ?>" placeholder="Escribe nombre, número, teléfono o correo" class="input md:col-span-2" aria-label="Buscar socio" autofocus autocomplete="off">
   <select name="status" class="input" aria-label="Estado"><option value="">Todos los estados</option>
     <?php foreach (app()->config('labels.member_status') as $k => $v): ?><option value="<?= $k ?>" <?= $filters['status'] === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach ?></select>
   <select name="branch_id" class="input" aria-label="Sucursal"><option value="">Todas las sucursales</option>
@@ -46,8 +46,9 @@ $sem = function (array $m) use ($today): array {
   </div>
   <?php if ($filters['vig']): ?><input type="hidden" name="vig" value="<?= e($filters['vig']) ?>"><?php endif ?>
   <?php if ($filters['sort']): ?><input type="hidden" name="sort" value="<?= e($filters['sort']) ?>"><?php endif ?>
-  <button class="btn btn-secondary" type="submit">Filtrar</button>
+  <span class="sr-only" aria-live="polite" x-text="busy ? 'Buscando…' : ''"></span>
 </form>
+<div id="members-results">
 <?php
 $link = fn (array $over) => url('/app/members?' . http_build_query(array_filter(array_merge($filters, ['expiring' => null], $over))));
 $chips = ['' => ['Todos', 'todos', 'bg-slate-800 text-white border-slate-800'], 'vigentes' => ['Vigentes', 'vigentes', 'bg-emerald-600 text-white border-emerald-600'],
@@ -108,3 +109,4 @@ $sorts = ['' => 'A–Z', 'vence' => 'Vencimiento', 'cumple' => 'Próximo cumplea
       <?php if ($page < $pages): ?><a class="btn btn-secondary btn-sm" href="<?= e($qs($page + 1)) ?>">Siguiente</a><?php endif ?></span></nav>
 <?php endif ?>
 <?php endif ?>
+</div>
