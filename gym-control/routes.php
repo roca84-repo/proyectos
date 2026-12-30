@@ -301,6 +301,7 @@ return function (Router $r): void {
             $r->post('/push/devices/{id}/delete', [Gym\PushController::class, 'removeDevice'], ['can:members.view']);
             $r->get('/inbox', [Gym\InboxController::class, 'index'], ['can:communications.view']);
             $r->get('/inbox/stamp', [Gym\InboxController::class, 'stamp'], ['can:communications.view']);
+            $r->get('/inbox/media/{id}', [Gym\InboxController::class, 'media'], ['can:communications.view']);
             $r->post('/inbox/{id}/reply', [Gym\InboxController::class, 'reply'], ['can:communications.create']);
             $r->get('/messages', [Gym\MessageController::class, 'index'], ['can:communications.view']);
             $r->post('/messages/{id}/retry', [Gym\MessageController::class, 'retry'], ['can:communications.update']);

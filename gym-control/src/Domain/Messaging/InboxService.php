@@ -52,12 +52,13 @@ final class InboxService
             return 0; // Meta reenvía avisos: no duplicar.
         }
         [$type, $body] = $this->content($m);
+        [$mediaId, $mediaMime, $mediaName] = $this->media($m);
         $ts = (int) ($m['timestamp'] ?? 0);
         $at = $ts > 0 && $ts <= time() + 300 ? gmdate('Y-m-d H:i:s', $ts) : Database::now();
         $now = Database::now();
         $name = mb_substr(trim($names[$from] ?? ''), 0, 120) ?: null;
         $preview = mb_substr($body, 0, 200);
-        return (int) $this->db->transaction(function () use ($orgId, $from, $wamid, $type, $body, $at, $now, $name, $preview) {
+        return (int) $this->db->transaction(function () use ($orgId, $from, $wamid, $type, $body, $at, $now, $name, $preview, $mediaId, $mediaMime, $mediaName) {
             $chat = $this->db->one('SELECT id, member_id FROM whatsapp_chats WHERE organization_id = ? AND wa_id = ? FOR UPDATE', [$orgId, $from]);
             if (!$chat) {
                 $chatId = $this->db->insert('whatsapp_chats', ['organization_id' => $orgId, 'wa_id' => $from, 'contact_name' => $name,
@@ -70,9 +71,24 @@ final class InboxService
                     updated_at = ? WHERE id = ?', [$preview, $name, $chat['member_id'] ? null : $this->findMember($orgId, $from), $at, $at, $at, $now, $chatId]);
             }
             $this->db->insert('whatsapp_chat_messages', ['organization_id' => $orgId, 'chat_id' => $chatId, 'direction' => 'in', 'type' => $type,
-                'body' => $body, 'provider_message_id' => $wamid, 'status' => 'received', 'created_at' => $at, 'updated_at' => $now]);
+                'body' => $body, 'media_id' => $mediaId, 'media_mime' => $mediaMime, 'media_name' => $mediaName,
+                'provider_message_id' => $wamid, 'status' => 'received', 'created_at' => $at, 'updated_at' => $now]);
             return 1;
         });
+    }
+
+    private const MEDIA_TYPES = ['image', 'document', 'audio', 'voice', 'video', 'sticker'];
+    public const MAX_MEDIA = 20 * 1024 * 1024;
+
+    /** @return array{0:?string,1:?string,2:?string} id, tipo MIME y nombre del archivo, si el mensaje trae uno. */
+    private function media(array $m): array
+    {
+        $type = (string) ($m['type'] ?? '');
+        if (!in_array($type, self::MEDIA_TYPES, true) || empty($m[$type]['id'])) {
+            return [null, null, null];
+        }
+        $name = isset($m[$type]['filename']) ? mb_substr(basename(str_replace('\\', '/', (string) $m[$type]['filename'])), 0, 200) : null;
+        return [mb_substr((string) $m[$type]['id'], 0, 128), mb_substr((string) ($m[$type]['mime_type'] ?? ''), 0, 100) ?: null, $name ?: null];
     }
 
     /** @return array{0:string,1:string} Tipo y texto visible del mensaje. */
@@ -174,6 +190,38 @@ final class InboxService
     public function unreadCount(int $orgId): int
     {
         return (int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chats WHERE organization_id = ? AND unread > 0', [$orgId]);
+    }
+
+    /**
+     * Archivo de un mensaje recibido: lo baja de Meta la primera vez y lo guarda en el servidor (privado).
+     * @return array{file:string, mime:string, name:string}
+     */
+    public function mediaFile(int $orgId, int $messageId, string $basePath): array
+    {
+        $m = $this->db->one('SELECT id, chat_id, type, media_id, media_mime, media_name, media_path FROM whatsapp_chat_messages
+            WHERE organization_id = ? AND id = ? AND media_id IS NOT NULL', [$orgId, $messageId]) ?? throw new \DomainException('Ese mensaje no trae archivo.');
+        $root = $basePath . '/storage/app/private/';
+        if (!$m['media_path'] || !is_file($root . $m['media_path'])) {
+            $cfg = $this->integrations->get($orgId, 'whatsapp');
+            if (empty($cfg['secrets']['access_token'])) {
+                throw new \DomainException('WhatsApp no está configurado.');
+            }
+            $res = $this->wa->downloadMedia((string) $cfg['secrets']['access_token'], (string) $m['media_id'], self::MAX_MEDIA);
+            if (!$res['ok']) {
+                throw new \DomainException($res['error']);
+            }
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($res['body']) ?: ($res['mime'] ?: 'application/octet-stream');
+            $rel = 'whatsapp/' . $orgId . '/' . gmdate('Y/m') . '/' . bin2hex(random_bytes(12));
+            @mkdir(dirname($root . $rel), 0750, true);
+            file_put_contents($root . $rel, $res['body'], LOCK_EX);
+            $this->db->update('whatsapp_chat_messages', ['media_path' => $rel, 'media_mime' => mb_substr($mime, 0, 100), 'media_size' => strlen($res['body'])], ['id' => $m['id']]);
+            $m['media_path'] = $rel;
+            $m['media_mime'] = $mime;
+        }
+        $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->file($root . $m['media_path']) ?: $m['media_mime']);
+        $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf', 'audio/ogg' => 'ogg', 'audio/mpeg' => 'mp3',
+            'video/mp4' => 'mp4'][$mime] ?? 'bin';
+        return ['file' => $root . $m['media_path'], 'mime' => $mime, 'name' => $m['media_name'] ?: ('whatsapp-' . $m['id'] . '.' . $ext)];
     }
 
     /** Huella para saber si llegó algo nuevo sin recargar todo. */

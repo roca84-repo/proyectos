@@ -69,6 +69,29 @@ final class WhatsApp
         return ['ok' => false, 'id' => null, 'error' => self::error($r), 'retry' => false];
     }
 
+    /**
+     * Descarga un archivo recibido (foto, documento, audio, video). Meta lo guarda unos 30 días.
+     * @return array{ok:bool, body:string, mime:?string, error:?string}
+     */
+    public function downloadMedia(string $token, string $mediaId, int $maxBytes): array
+    {
+        $auth = ['Authorization' => 'Bearer ' . $token, 'User-Agent' => 'GYM-CONTROL/1.0'];
+        $info = $this->http->request('GET', self::GRAPH . '/' . rawurlencode($mediaId), $auth);
+        $url = (string) ($info['json']['url'] ?? '');
+        if ($info['status'] !== 200 || !str_starts_with($url, 'https://')) {
+            return ['ok' => false, 'body' => '', 'mime' => null, 'error' => $info['status'] === 404 || $info['status'] === 400
+                ? 'Meta ya no tiene este archivo (se guarda unos 30 días).' : self::error($info)];
+        }
+        if ((int) ($info['json']['file_size'] ?? 0) > $maxBytes) {
+            return ['ok' => false, 'body' => '', 'mime' => null, 'error' => 'El archivo es demasiado grande para mostrarlo aquí.'];
+        }
+        $file = $this->http->request('GET', $url, $auth + ['Accept' => '*/*'], null, 60);
+        if ($file['status'] !== 200 || $file['body'] === '') {
+            return ['ok' => false, 'body' => '', 'mime' => null, 'error' => 'No se pudo descargar el archivo de Meta (' . $file['status'] . ').'];
+        }
+        return ['ok' => true, 'body' => $file['body'], 'mime' => (string) ($info['json']['mime_type'] ?? ''), 'error' => null];
+    }
+
     /** Firma X-Hub-Signature-256 de los webhooks de Meta (HMAC-SHA256 del cuerpo con el App Secret). */
     public static function validSignature(string $appSecret, string $header, string $rawBody): bool
     {

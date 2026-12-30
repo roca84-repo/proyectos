@@ -61,7 +61,33 @@ $open = $current ? I::windowOpen($current['last_inbound_at']) : false;
       <?php foreach ($messages as $m): $in = $m['direction'] === 'in'; ?>
         <div class="flex <?= $in ? 'justify-start' : 'justify-end' ?>">
           <div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm <?= $in ? 'rounded-bl-sm bg-white text-slate-800' : 'rounded-br-sm bg-green-100 text-slate-900' ?>">
+            <?php if (!empty($m['media_id'])):
+              $src = url('/app/inbox/media/' . (int) $m['id']);
+              $caption = trim((string) preg_replace('/^\[[^\]]+\]\s?/u', '', (string) $m['body'])); ?>
+              <?php if (in_array($m['type'], ['image', 'sticker'], true)): ?>
+                <div x-data="{ bad: false }" class="mb-1">
+                  <a x-show="!bad" href="<?= e($src) ?>" target="_blank" rel="noopener" title="Abrir foto en tamaño completo">
+                    <img src="<?= e($src) ?>" alt="Foto enviada por WhatsApp" loading="lazy" @error="bad = true" class="max-h-72 max-w-full rounded-lg bg-slate-100 object-contain <?= $m['type'] === 'sticker' ? 'h-28' : '' ?>"></a>
+                  <a x-show="bad" x-cloak href="<?= e($src) ?>" target="_blank" rel="noopener" class="link text-sm">No se pudo mostrar la foto · ver detalle</a>
+                </div>
+              <?php elseif (in_array($m['type'], ['audio', 'voice'], true)): ?>
+                <audio controls preload="none" src="<?= e($src) ?>" class="mb-1 w-64 max-w-full"></audio>
+              <?php elseif ($m['type'] === 'video'): ?>
+                <video controls preload="none" src="<?= e($src) ?>" class="mb-1 max-h-72 max-w-full rounded-lg bg-black"></video>
+              <?php else: ?>
+                <span class="mb-1 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                  <?= icon('file', 'h-5 w-5 shrink-0 text-slate-500') ?>
+                  <span class="min-w-0 flex-1 truncate font-medium"><?= e($m['media_name'] ?: 'Documento') ?></span>
+                  <a class="link shrink-0 text-xs" href="<?= e($src) ?>" target="_blank" rel="noopener">Abrir</a>
+                  <a class="link shrink-0 text-xs" href="<?= e($src . '?descargar=1') ?>">Descargar</a>
+                </span>
+              <?php endif ?>
+              <?php if ($caption !== '' && !in_array($m['type'], ['document'], true) || ($m['type'] === 'document' && $caption !== '' && $caption !== ($m['media_name'] ?? ''))): ?>
+                <p class="whitespace-pre-line break-words"><?= e($caption) ?></p>
+              <?php endif ?>
+            <?php else: ?>
             <p class="whitespace-pre-line break-words"><?= e($m['body']) ?></p>
+            <?php endif ?>
             <p class="mt-1 text-right text-[11px] text-slate-500"><?= e(local_dt($m['created_at'], 'd/m H:i')) ?>
               <?php if (!$in): ?> · <?= e($m['user_name'] ?? '') ?> · <span class="<?= $m['status'] === 'failed' ? 'text-red-700' : '' ?>"><?= e($ticks[$m['status']] ?? $m['status']) ?></span><?php endif ?></p>
             <?php if ($m['error']): ?><p class="text-[11px] text-red-700"><?= e($m['error']) ?></p><?php endif ?>
