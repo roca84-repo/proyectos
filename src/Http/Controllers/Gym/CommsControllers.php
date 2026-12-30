@@ -185,6 +185,24 @@ final class MessageController extends GymController
         return redirect("/app/members/$id?tab=cuentas");
     }
 
+    /** Envía ahora un aviso de WhatsApp elegido en la ficha del socio (queda registrado en Mensajes). */
+    public function sendNotice(Request $r, int $id): Response
+    {
+        $d = $this->validate($r, ['key' => 'required|in:' . implode(',', MessageService::MANUAL)]);
+        $member = $this->t()->findOrFail('members', $id);
+        $org = tenant()->id();
+        $pay = $this->service(OnlinePaymentService::class);
+        $res = $this->service(MessageService::class)->sendManual($org, $id, $d['key'], fn (int $o, int $m) => $pay->linkFor($o, $m, 'recordatorio'));
+        $name = MessageService::TEMPLATES[$d['key']][0];
+        app()->audit()->log('message.manual_sent', 'member', $id, null, ['template' => $d['key'], 'message_id' => $res['id'], 'status' => $res['status']]);
+        if ($res['status'] === 'sent') {
+            flash('success', "«{$name}» enviado por WhatsApp a {$member['first_name']} (+{$res['to_phone']}). Puedes seguir si se entregó en Mensajes.");
+        } else {
+            flash('error', "No se envió «{$name}»: " . ($res['error'] ?: $res['cancel_reason'] ?: 'Meta no respondió.') . ' Quedó registrado en Mensajes para reintentarlo.');
+        }
+        return redirect("/app/members/$id");
+    }
+
     public function consent(Request $r, int $id): Response
     {
         $d = $this->validate($r, ['opt_in' => 'nullable|in:1', 'prefs' => 'nullable|array']);

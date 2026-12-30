@@ -671,6 +671,50 @@ final class OnlineTest extends Phase5Case
         $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM push_subscriptions WHERE organization_id = ?', [$org]), 'Si el navegador ya no existe, se borra el equipo');
         $this->assertStatus(403, $this->as('recep@a.test')->post('/app/push/settings', ['hour' => '9']), 'Recepción no cambia los ajustes del gimnasio');
     }
+
+    public function testManualWhatsAppNoticeFromMemberPage(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $ends = (new \DateTimeImmutable(today_local('America/Mexico_City')))->modify('+2 days')->format('Y-m-d');
+        $this->db->query('UPDATE member_memberships SET ends_on = ? WHERE member_id = ?', [$ends, $s['m']]);
+        $this->db->query('UPDATE message_templates SET enabled = 0 WHERE organization_id = ?', [$org]); // ninguno automático activo
+        $a = $this->owner('a');
+        $page = $a->get('/app/members/' . $s['m'])->body;
+        $this->assertTrue(str_contains($page, 'Enviar aviso por WhatsApp') && str_contains($page, 'Laura, tu membresía'), 'La ficha ofrece el aviso con su texto');
+        $h = $this->http();
+        $h->on('POST', '#/1234567890/messages$#', [200, ['messages' => [['id' => 'wamid.MANUAL1']]]]);
+        $before = (int) $this->db->value('SELECT COUNT(*) FROM messages WHERE organization_id = ?', [$org]);
+        $a->post('/app/members/' . $s['m'] . '/whatsapp-notice', ['key' => 'expiry_reminder']);
+        $msg = $this->db->one('SELECT * FROM messages WHERE organization_id = ? ORDER BY id DESC LIMIT 1', [$org]);
+        $this->assertSame([$before + 1, 'expiry_reminder', 'sent', 'wamid.MANUAL1'], [(int) $this->db->value('SELECT COUNT(*) FROM messages WHERE organization_id = ?', [$org]),
+            $msg['template_key'], $msg['status'], $msg['provider_message_id']], 'Se envía al momento y queda en Mensajes');
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame('recordatorio_vencimiento', $sent['template']['name'], 'Usa la plantilla aprobada de Meta');
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'enviado por WhatsApp'), 'Confirma el envío');
+        $this->assertTrue(str_contains($a->get('/app/messages')->body, 'Laura'), 'Aparece en Mensajes');
+        // Meta avisa la entrega como con cualquier otro mensaje.
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]);
+        $body = ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.MANUAL1', 'status' => 'delivered']]]]]]]];
+        $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $this->assertSame('delivered', $this->db->value('SELECT status FROM messages WHERE id = ?', [$msg['id']]), 'Se sigue su entrega');
+        // Validaciones: aviso que no corresponde, socio sin permiso de WhatsApp, usuario sin permiso.
+        $a->post('/app/members/' . $s['m'] . '/whatsapp-notice', ['key' => 'membership_expired']);
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'sigue vigente'), 'No manda «vencida» a quien sigue vigente');
+        $other = $this->member($a, 'Sin', 'Permiso', ['whatsapp' => '9930000001']);
+        $a->post("/app/members/$other/whatsapp-notice", ['key' => 'welcome']);
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), 'no ha aceptado'), 'Respeta el consentimiento');
+        $this->assertStatus(403, $this->as('recep@a.test')->post('/app/members/' . $s['m'] . '/whatsapp-notice', ['key' => 'welcome']), 'Requiere permiso de comunicaciones');
+        $this->db->query('UPDATE message_templates SET enabled = 1 WHERE organization_id = ?', [$org]);
+    }
+
+    public function testMembersLiveSearchContainer(): void
+    {
+        $a = $this->owner('a');
+        $body = $a->get('/app/members?q=Laura')->body;
+        $this->assertTrue(str_contains($body, 'liveFilter(') && str_contains($body, 'id="members-results"') && !str_contains($body, '>Filtrar</button>'),
+            'La búsqueda de socios se aplica mientras escribes y devuelve el bloque de resultados');
+    }
 }
 
 /** Fase 5C y 5D: fidelización y recuperación de socios. */

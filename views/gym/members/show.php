@@ -84,6 +84,29 @@ $canDiscount = can('discounts.authorize');
   <button class="btn btn-secondary btn-sm">Guardar preferencias</button>
 </form>
 <?php endif ?>
+<?php if (can('communications.create') && app()->make(App\Domain\Integrations\IntegrationService::class)->enabled(tenant()->id(), 'whatsapp')):
+  $waOpts = app()->make(App\Domain\Messaging\MessageService::class)->manualOptions(tenant()->id(), (int) $member['id']);
+  $firstOk = array_key_first(array_filter($waOpts, fn ($o) => $o['ok'])) ?? 'expiry_reminder'; ?>
+<form method="post" action="<?= e(url("/app/members/{$member['id']}/whatsapp-notice")) ?>" class="card mt-6 space-y-3" data-loading data-confirm="¿Enviar este aviso por WhatsApp a <?= e($member['first_name']) ?> ahora?"
+      x-data="{ key: '<?= e($firstOk) ?>', opts: <?= e(json_encode(array_map(fn ($o) => ['ok' => $o['ok'], 'why' => $o['why'], 'preview' => $o['preview']], $waOpts), JSON_UNESCAPED_UNICODE)) ?> }">
+  <?= csrf_field() ?>
+  <div><h2 class="card-title">Enviar aviso por WhatsApp</h2>
+    <p class="card-subtitle">Sale ahora mismo desde el número del gimnasio con la plantilla aprobada por Meta y queda registrado en Mensajes, igual que los automáticos.</p></div>
+  <?php if (!(int) $member['whatsapp_opt_in']): ?>
+    <p class="text-sm text-amber-700">Este socio no ha aceptado recibir mensajes de WhatsApp. Si ya te dio su permiso, márcalo arriba en «Avisos por WhatsApp».</p>
+  <?php else: ?>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="block text-sm"><span class="label">Aviso</span>
+        <select name="key" class="input" x-model="key">
+          <?php foreach ($waOpts as $k => $o): ?><option value="<?= e($k) ?>"><?= e($o['name']) ?></option><?php endforeach ?>
+        </select></label>
+      <button class="btn btn-primary" :disabled="!opts[key].ok">Enviar ahora</button>
+    </div>
+    <div class="rounded-lg bg-green-50 p-3 text-sm text-slate-800" x-show="opts[key].ok"><span class="block text-xs font-medium text-green-800">Lo que recibirá</span><span x-text="opts[key].preview"></span></div>
+    <p class="text-sm text-amber-700" x-show="!opts[key].ok" x-text="opts[key].why"></p>
+  <?php endif ?>
+</form>
+<?php endif ?>
 <?php if (can('members.update')): ?>
 <div class="mt-6 grid gap-6 lg:grid-cols-2">
   <form method="post" action="<?= e(url("/app/members/{$member['id']}/photo")) ?>" enctype="multipart/form-data" class="card space-y-3" data-loading>
