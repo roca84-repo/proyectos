@@ -9,7 +9,7 @@ $canReturn = can('pos.cancel') && $pending > 0 && $session && (int) $session['br
     <p class="page-subtitle"><?php if ($s['member_id']): ?><a class="link" href="<?= e(url("/app/members/{$s['member_id']}")) ?>"><?= e($customer) ?></a><?php else: ?><?= e($customer) ?><?php endif ?>
       · <?= e(local_dt($s['created_at'])) ?></p></div>
   <div class="flex flex-wrap gap-2"><?= ui_badge(label('sale_status', $s['status']), $s['status'] === 'completed' ? 'green' : ($s['status'] === 'returned' ? 'red' : 'yellow')) ?>
-    <a class="btn btn-secondary" href="<?= e(url("/app/pos/sales/{$s['id']}/ticket")) ?>" target="_blank" rel="noopener"><?= icon('receipt', 'h-4 w-4') ?> Ticket</a>
+    <a class="btn btn-secondary" href="<?= e(url("/app/pos/sales/{$s['id']}/ticket")) ?>"><?= icon('receipt', 'h-4 w-4') ?> Ticket</a>
     <?php if (can('pos.create')): ?><a class="btn btn-primary" href="<?= e(url('/app/pos')) ?>"><?= icon('cart', 'h-4 w-4') ?> Nueva venta</a><?php endif ?></div>
 </div>
 <?php if ($isNew && (float) $s['received'] > 0 && (float) $s['received'] > (float) $s['total']): ?>

@@ -592,7 +592,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Ticket: imprime al abrir y los botones [data-print] vuelven a imprimir.
   document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
-  if (document.body.hasAttribute('data-autoprint')) setTimeout(() => window.print(), 300);
+  // En el celular no se abre el diálogo de impresión solo: se imprime con el botón.
+  if (document.body.hasAttribute('data-autoprint') && !window.matchMedia('(pointer: coarse)').matches) setTimeout(() => window.print(), 300);
+  // [data-back]: regresa a la pantalla anterior de la app (o al enlace, si se abrió directo).
+  document.querySelectorAll('[data-back]').forEach((a) => a.addEventListener('click', (ev) => {
+    if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) { ev.preventDefault(); window.history.back(); }
+  }));
 
   // Botones «Copiar»: data-copy="#id-del-campo".
   document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {

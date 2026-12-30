@@ -25,6 +25,7 @@ return function (Router $r): void {
     $r->post('/portal/reservas/{id}/cancelar', [Portal\PortalController::class, 'cancel']);
     $r->get('/portal/pagos', [Portal\PortalController::class, 'payments']);
     $r->get('/portal/pagos/{id}/recibo', [Portal\PortalController::class, 'receipt']);
+    $r->get('/portal/pagos/{id}/recibo.pdf', [Portal\PortalController::class, 'receiptPdf']);
     $r->get('/portal/asistencias', [Portal\PortalController::class, 'attendance']);
     $r->get('/portal/perfil', [Portal\PortalController::class, 'profile']);
     $r->post('/portal/renovar', [Portal\PortalController::class, 'renew']);

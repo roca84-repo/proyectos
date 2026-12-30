@@ -19,6 +19,7 @@ $address = trim(implode(', ', array_filter([$org['street'] ?? null, $org['city']
 </head>
 <body data-autoprint>
 <div class="no-print mx-auto mt-4 flex max-w-xs justify-center gap-2">
+  <a class="btn btn-secondary" href="<?= e(url('/app/pos/sales/' . (int) $s['id'])) ?>" data-back>‹ Volver</a>
   <button type="button" class="btn btn-primary" data-print>Imprimir</button>
 </div>
 <div class="ticket">
