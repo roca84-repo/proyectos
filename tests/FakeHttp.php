@@ -37,7 +37,7 @@ final class FakeHttp extends HttpClient
         foreach ($this->rules as [$m, $pattern, $resp]) {
             if ($m === $method && preg_match($pattern, $url)) {
                 [$status, $body] = is_callable($resp) ? $resp($json, $url) : $resp;
-                return ['status' => $status, 'body' => json_encode($body), 'json' => $body, 'error' => null];
+                return ['status' => $status, 'body' => is_string($body) ? $body : json_encode($body), 'json' => is_array($body) ? $body : null, 'error' => null];
             }
         }
         return ['status' => 0, 'body' => '', 'json' => null, 'error' => 'sin red en pruebas'];

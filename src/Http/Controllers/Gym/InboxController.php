@@ -41,6 +41,20 @@ final class InboxController extends GymController
             'stamp' => $this->inbox()->stamp($org), 'enabled' => $this->service(IntegrationService::class)->enabled($org, 'whatsapp')]);
     }
 
+    /** Foto, documento, audio o video que mandó el cliente. Solo se muestran en línea los tipos seguros. */
+    public function media(Request $r, int $id): Response
+    {
+        try {
+            $f = $this->inbox()->mediaFile(tenant()->id(), $id, app()->basePath);
+        } catch (\DomainException $e) {
+            return new Response('<p style="font-family:sans-serif;padding:2rem">' . e($e->getMessage()) . '</p>', 404, ['Content-Type' => 'text/html; charset=utf-8']);
+        }
+        $safe = (bool) preg_match('#^(image/(jpeg|png|webp|gif)|audio/(ogg|mpeg|mp4|aac|amr)|video/(mp4|3gpp)|application/pdf)$#', $f['mime']);
+        $disp = ($safe && !$r->input('descargar') ? 'inline' : 'attachment') . '; filename="' . str_replace(['"', "\r", "\n"], '', $f['name']) . '"';
+        return new Response((string) file_get_contents($f['file']), 200, ['Content-Type' => $safe ? $f['mime'] : 'application/octet-stream',
+            'Content-Disposition' => $disp, 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
     /** Devuelve una huella para que la pantalla sepa si llegó algo nuevo. */
     public function stamp(Request $r): Response
     {

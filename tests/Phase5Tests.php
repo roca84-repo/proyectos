@@ -715,6 +715,46 @@ final class OnlineTest extends Phase5Case
         $this->assertTrue(str_contains($body, 'liveFilter(') && str_contains($body, 'id="members-results"') && !str_contains($body, '>Filtrar</button>'),
             'La búsqueda de socios se aplica mientras escribes y devuelve el bloque de resultados');
     }
+
+    public function testWhatsAppInboxMedia(): void
+    {
+        $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]);
+        $send = fn (array $body) => $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $wrap = fn (array $msgs) => ['entry' => [['changes' => [['field' => 'messages', 'value' => ['contacts' => [['wa_id' => '5219935550000', 'profile' => ['name' => 'Foto']]], 'messages' => $msgs]]]]]];
+        $send($wrap([
+            ['from' => '5219935550000', 'id' => 'wamid.IMG1', 'timestamp' => (string) time(), 'type' => 'image', 'image' => ['id' => 'MEDIA-IMG', 'mime_type' => 'image/png', 'caption' => 'mi comprobante']],
+            ['from' => '5219935550000', 'id' => 'wamid.DOC1', 'timestamp' => (string) time(), 'type' => 'document', 'document' => ['id' => 'MEDIA-DOC', 'mime_type' => 'application/pdf', 'filename' => '../../recibo enero.pdf']],
+            ['from' => '5219935550000', 'id' => 'wamid.HTM1', 'timestamp' => (string) time(), 'type' => 'document', 'document' => ['id' => 'MEDIA-HTM', 'mime_type' => 'text/html', 'filename' => 'x.html']],
+        ]));
+        $img = $this->db->one("SELECT * FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.IMG1'");
+        $doc = $this->db->one("SELECT * FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.DOC1'");
+        $htm = $this->db->one("SELECT * FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.HTM1'");
+        $this->assertSame(['MEDIA-IMG', 'recibo enero.pdf'], [$img['media_id'], $doc['media_name']], 'Guarda el archivo recibido y su nombre (sin rutas)');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $h = $this->http();
+        $h->on('GET', '#graph\.facebook\.com/v\d+\.\d+/MEDIA-IMG$#', [200, ['url' => 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=IMG', 'mime_type' => 'image/png', 'file_size' => strlen($png)]]);
+        $h->on('GET', '#lookaside\.fbsbx\.com/.*mid=IMG#', [200, $png]);
+        $h->on('GET', '#graph\.facebook\.com/v\d+\.\d+/MEDIA-DOC$#', [404, ['error' => ['message' => 'not found']]]);
+        $h->on('GET', '#graph\.facebook\.com/v\d+\.\d+/MEDIA-HTM$#', [200, ['url' => 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=HTM', 'mime_type' => 'text/html', 'file_size' => 40]]);
+        $h->on('GET', '#lookaside\.fbsbx\.com/.*mid=HTM#', [200, '<html><script>alert(1)</script></html>']);
+        $a = $this->owner('a');
+        $chat = (int) $img['chat_id'];
+        $page = $a->get('/app/inbox?chat=' . $chat)->body;
+        $this->assertTrue(str_contains($page, '/app/inbox/media/' . $img['id']) && str_contains($page, 'mi comprobante') && str_contains($page, 'recibo enero.pdf'), 'El chat muestra la foto y el documento');
+        $r = $a->get('/app/inbox/media/' . $img['id']);
+        $this->assertSame([200, 'image/png', $png], [$r->status, $r->headers['Content-Type'] ?? null, $r->body], 'Descarga la foto de Meta y la muestra');
+        $this->assertTrue(str_contains((string) $this->db->value('SELECT media_path FROM whatsapp_chat_messages WHERE id = ?', [$img['id']]), 'whatsapp/' . $org . '/'), 'La guarda en el servidor');
+        $calls = count($h->log);
+        $a->get('/app/inbox/media/' . $img['id']);
+        $this->assertSame($calls, count($h->log), 'La segunda vez no la vuelve a bajar');
+        $r = $a->get('/app/inbox/media/' . $doc['id']);
+        $this->assertTrue($r->status === 404 && str_contains($r->body, '30 días'), 'Explica si Meta ya no tiene el archivo');
+        $r = $a->get('/app/inbox/media/' . $htm['id']);
+        $this->assertTrue(($r->headers['Content-Type'] ?? '') === 'application/octet-stream' && str_starts_with($r->headers['Content-Disposition'] ?? '', 'attachment'), 'Archivos no seguros solo se descargan');
+        $this->assertStatus(404, $this->owner('b')->get('/app/inbox/media/' . $img['id']), 'Otra empresa no ve los archivos');
+    }
 }
 
 /** Fase 5C y 5D: fidelización y recuperación de socios. */
