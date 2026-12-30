@@ -415,9 +415,12 @@ final class PortalTest extends Phase4Case
         $cred = $this->cred($s['m1']);
         $mine = (int) $this->db->value('SELECT id FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$s['m1']]);
         $theirs = (int) $this->db->value('SELECT id FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 1', [$s['m2']]);
-        $pdf = $this->portal('GET', "/portal/pagos/$mine/recibo", $cred);
+        $view = $this->portal('GET', "/portal/pagos/$mine/recibo", $cred);
+        $this->assertTrue($view->status === 200 && str_contains($view->body, 'RECIBO DE PAGO') && str_contains($view->body, 'Volver'), 'Ve su recibo dentro de la app con botón para regresar');
+        $pdf = $this->portal('GET', "/portal/pagos/$mine/recibo.pdf", $cred);
         $this->assertTrue($pdf->status === 200 && str_starts_with($pdf->body, '%PDF'), 'Descarga su recibo');
-        $this->assertStatus(404, $this->portal('GET', "/portal/pagos/$theirs/recibo", $cred), 'No descarga recibos de otro socio');
+        $this->assertStatus(404, $this->portal('GET', "/portal/pagos/$theirs/recibo", $cred), 'No ve recibos de otro socio');
+        $this->assertStatus(404, $this->portal('GET', "/portal/pagos/$theirs/recibo.pdf", $cred), 'No descarga recibos de otro socio');
         $pay = $this->portal('GET', '/portal/pagos', $cred);
         $this->assertTrue(!str_contains($pay->body, 'Dos Clases'), 'Solo ve sus pagos');
         $r = $this->portal('POST', '/portal/perfil', $cred, ['_pt' => $this->csrfFor($cred), 'phone' => '55 4444 1111', 'email' => 'UNO@Correo.mx', 'first_name' => 'Hacker']);

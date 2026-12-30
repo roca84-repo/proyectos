@@ -90,7 +90,8 @@ final class PosTest extends Phase5Case
         $this->assertSame(3, $this->stock($p['prot']), 'Ni descuenta otra vez');
         $page = $a->get("/app/pos/sales/{$s['id']}?nueva=1")->body;
         $this->assertTrue(str_contains($page, 'Cambio a entregar') && str_contains($page, '110.00'), 'Muestra el cambio');
-        $this->assertTrue(str_contains($a->get("/app/pos/sales/{$s['id']}/ticket")->body, $s['folio']), 'Ticket imprimible');
+        $tk = $a->get("/app/pos/sales/{$s['id']}/ticket")->body;
+        $this->assertTrue(str_contains($tk, $s['folio']) && str_contains($tk, 'data-back'), 'Ticket imprimible con botón para regresar');
     }
 
     public function testNoSaleWithoutStockUnlessAllowed(): void

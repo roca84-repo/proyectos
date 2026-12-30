@@ -237,6 +237,16 @@ final class PortalController extends Controller
         if ((int) $p['member_id'] !== (int) $l['member_id']) {
             throw new HttpException(404);
         }
+        return $this->page('receipt', ['p' => $p, 'org' => $l['org']], $r);
+    }
+
+    public function receiptPdf(Request $r, int $id): Response
+    {
+        $l = $this->require($r);
+        $p = app()->make(BillingService::class)->payment($id);
+        if ((int) $p['member_id'] !== (int) $l['member_id']) {
+            throw new HttpException(404);
+        }
         return new Response(Receipt::render($p, $l['org']), 200, ['Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="recibo-' . $p['folio'] . '.pdf"', 'Cache-Control' => 'private, no-store']);
     }
