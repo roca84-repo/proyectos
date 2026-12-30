@@ -173,6 +173,7 @@ return function (Router $r): void {
             $r->post('/payments', [Gym\PaymentController::class, 'store'], ['can:payments.create']);
             $r->get('/payments/{id}', [Gym\PaymentController::class, 'show'], ['can:payments.view']);
             $r->get('/payments/{id}/receipt', [Gym\PaymentController::class, 'receipt'], ['can:payments.view']);
+            $r->get('/payments/{id}/recibo', [Gym\PaymentController::class, 'receiptView'], ['can:payments.view']);
             $r->post('/payments/{id}/reverse', [Gym\PaymentController::class, 'reverse'], ['can:payments.authorize']);
             $r->get('/receivables', [Gym\ReceivableController::class, 'index'], ['can:payments.view']);
             $r->post('/receivables/{id}/cancel', [Gym\ReceivableController::class, 'cancel'], ['can:payments.cancel']);

@@ -137,6 +137,14 @@ final class PaymentController extends GymController
         return view('gym/payments/show', ['p' => $this->b()->payment($id), 'session' => $this->service(CashService::class)->openSession()]);
     }
 
+    /** Recibo dentro de la aplicación (en el celular instalado como app no hay botón para regresar de un PDF). */
+    public function receiptView(Request $r, int $id): Response
+    {
+        $p = $this->b()->payment($id);
+        $org = db()->one('SELECT * FROM organizations WHERE id = ?', [tenant()->id()]);
+        return view('gym/payments/receipt', ['p' => $p, 'org' => $org]);
+    }
+
     public function receipt(Request $r, int $id): Response
     {
         $p = $this->b()->payment($id);

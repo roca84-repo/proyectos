@@ -281,7 +281,7 @@ $canDiscount = can('discounts.authorize');
       <tr><td class="font-mono text-xs"><a class="link" href="<?= e(url("/app/payments/{$p['id']}")) ?>"><?= e($p['folio']) ?></a></td><td><?= e(local_dt($p['paid_at'])) ?></td>
         <td><?= e($p['method_name']) ?></td><td><?= e(money($p['amount'])) ?></td><td><?= e(money($p['applied_amount'])) ?></td>
         <td><?= ui_badge(label('payment_status', $p['status']), status_tone($p['status'])) ?></td>
-        <td class="text-right"><a class="btn btn-secondary btn-sm" href="<?= e(url("/app/payments/{$p['id']}/receipt")) ?>" target="_blank" rel="noopener">Recibo</a></td></tr>
+        <td class="text-right"><a class="btn btn-secondary btn-sm" href="<?= e(url("/app/payments/{$p['id']}/recibo")) ?>">Recibo</a></td></tr>
     <?php endforeach ?>
     <?php if (!$payments): ?><tr><td colspan="7" class="text-center text-slate-500">Sin pagos.</td></tr><?php endif ?>
     </tbody>
