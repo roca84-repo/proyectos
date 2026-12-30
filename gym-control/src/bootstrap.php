@@ -126,6 +126,8 @@ function gym_bootstrap(string $base, array $overrides = []): App
     $app->bind(\App\Domain\Payments\MercadoPago::class, fn (App $a) => new \App\Domain\Payments\MercadoPago($a->make(\App\Support\HttpClient::class)));
     $app->bind(\App\Domain\Messaging\MessageService::class, fn (App $a) => new \App\Domain\Messaging\MessageService($a->make(Database::class),
         $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Messaging\WhatsApp::class)));
+    $app->bind(\App\Domain\Notifications\PushService::class, fn (App $a) => new \App\Domain\Notifications\PushService($a->make(Database::class),
+        $a->make(\App\Support\HttpClient::class), $a->basePath . '/storage/app/private/vapid.pem', rtrim((string) $a->config('app.url_base'), '/') ?: 'https://localhost'));
     $app->bind(\App\Domain\Messaging\InboxService::class, fn (App $a) => new \App\Domain\Messaging\InboxService($a->make(Database::class),
         $a->make(\App\Domain\Integrations\IntegrationService::class), $a->make(\App\Domain\Messaging\WhatsApp::class)));
     $app->bind(\App\Domain\Payments\OnlinePaymentService::class, fn (App $a) => new \App\Domain\Payments\OnlinePaymentService($a->make(Database::class),

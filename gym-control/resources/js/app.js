@@ -177,6 +177,53 @@ document.addEventListener('alpine:init', () => {
     fmt(v) { return mxn.format(Number(v) || 0); },
   }));
   // Recepción: lector USB (teclado) o cámara, búsqueda manual y semáforo.
+  // Avisos del navegador (Windows, Android, Mac): vencimientos y cumpleaños aunque GYM CONTROL esté cerrado.
+  window.Alpine.data('pushSetup', (cfg) => ({
+    supported: false, permission: 'default', subscribed: false, busy: false, msg: '', err: '',
+    async init() {
+      this.supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+      if (!this.supported) return;
+      this.permission = Notification.permission;
+      try {
+        const reg = await navigator.serviceWorker.register(cfg.sw, { scope: '/', updateViaCache: 'none' });
+        this.subscribed = !!(await reg.pushManager.getSubscription()) && this.permission === 'granted';
+      } catch (e) { this.supported = false; }
+    },
+    key() {
+      const b = cfg.key.replace(/-/g, '+').replace(/_/g, '/'); const raw = atob(b + '='.repeat((4 - b.length % 4) % 4));
+      return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    },
+    async post(url, body) {
+      const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json',
+        'X-CSRF-Token': document.querySelector('meta[name=csrf-token]')?.content || '' }, body: JSON.stringify(body || {}) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 419 ? 'La sesión expiró: recarga la página.' : (data.message || data.error || 'No se pudo guardar.'));
+      return data;
+    },
+    async enable() {
+      this.busy = true; this.err = ''; this.msg = '';
+      try {
+        this.permission = await Notification.requestPermission();
+        if (this.permission !== 'granted') { this.err = 'El navegador no dio permiso. Actívalo en el candado junto a la dirección › Notificaciones › Permitir.'; return; }
+        const reg = await navigator.serviceWorker.ready;
+        const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.key() });
+        await this.post(cfg.subscribe, { endpoint: sub.endpoint });
+        this.subscribed = true; this.msg = 'Listo: este equipo recibirá los avisos. Prueba con «Enviar aviso de prueba».';
+      } catch (e) { this.err = e.message || 'No se pudo activar.'; } finally { this.busy = false; }
+    },
+    async disable() {
+      this.busy = true; this.err = ''; this.msg = '';
+      try {
+        const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+        if (sub) { await this.post(cfg.unsubscribe, { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+        this.subscribed = false; this.msg = 'Este equipo ya no recibirá avisos.';
+      } catch (e) { this.err = e.message || 'No se pudo desactivar.'; } finally { this.busy = false; }
+    },
+    async test() {
+      this.busy = true; this.err = ''; this.msg = '';
+      try { const d = await this.post(cfg.test); this.msg = d.message; } catch (e) { this.err = e.message; } finally { this.busy = false; }
+    },
+  }));
   window.Alpine.data('reception', (cfg) => ({
     code: '', q: '', results: [], result: null, recent: cfg.recent || [], busy: false, error: '',
     camera: false, stream: null, detector: null, authOpen: false, reason: '', lastCode: '', lastAt: 0, clearTimer: null,

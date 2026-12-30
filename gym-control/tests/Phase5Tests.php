@@ -616,6 +616,61 @@ final class OnlineTest extends Phase5Case
         $this->assertSame(0, $this->app->make(\App\Domain\Messaging\InboxService::class)->applyStatuses(Fixtures::$f['orgB'],
             ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.OUT1', 'status' => 'failed']]]]]]]]), 'Otra empresa no altera respuestas ajenas');
     }
+
+    public function testBrowserPushDigest(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $tz = 'America/Mexico_City';
+        $today = today_local($tz);
+        $this->db->query('UPDATE member_memberships SET ends_on = ? WHERE member_id = ?', [(new \DateTimeImmutable($today))->modify('+1 day')->format('Y-m-d'), $s['m']]);
+        $this->db->query('UPDATE members SET birth_date = ? WHERE id = ?', ['1990-' . substr($today, 5), $s['m']]);
+        $a = $this->owner('a');
+        $page = $a->get('/app/push');
+        $this->assertTrue(str_contains($page->body, 'Activar avisos en este equipo') && str_contains($page->body, 'Avisos en Windows'), 'La página de avisos se muestra');
+        $ep = 'https://fcm.googleapis.com/fcm/send/prueba-' . bin2hex(random_bytes(8));
+        $a->post('/app/push/subscribe', ['endpoint' => $ep]);
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM push_subscriptions WHERE organization_id = ? AND endpoint_hash = ?', [$org, hash('sha256', $ep)]), 'Se guarda el equipo');
+        $a->post('/app/push/subscribe', ['endpoint' => 'http://malo.test/x']);
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM push_subscriptions WHERE organization_id = ?', [$org]), 'Rechaza suscripciones inválidas');
+        $h = $this->http();
+        $h->on('POST', '#^https://fcm\.googleapis\.com/#', [201, []]);
+        $push = $this->app->make(\App\Domain\Notifications\PushService::class);
+        $push->saveSettings($org, ['enabled' => '1', 'hour' => '8', 'days' => '3', 'expiring' => '1', 'birthdays' => '1']);
+        $before = new \DateTimeImmutable($today . ' 07:30', new \DateTimeZone($tz));
+        $this->assertSame(0, $push->runDaily($org, $tz, $before), 'Antes de la hora elegida no envía');
+        $at = new \DateTimeImmutable($today . ' 08:10', new \DateTimeZone($tz));
+        $this->assertSame(1, $push->runDaily($org, $tz, $at), 'A la hora elegida despierta al navegador');
+        $this->assertSame(0, $push->runDaily($org, $tz, $at->modify('+2 hours')), 'Solo una vez al día');
+        // El aviso lleva una firma VAPID válida (ES256) sobre el servidor de avisos.
+        $req = $h->last('#fcm\.googleapis\.com#');
+        $this->assertTrue((bool) preg_match('/^vapid t=([^,]+), k=(\S+)$/', $req['headers']['Authorization'], $mt), 'Encabezado VAPID');
+        [$hd, $cl, $sig] = explode('.', $mt[1]);
+        $dec = fn (string $x) => base64_decode(strtr($x, '-_', '+/') . str_repeat('=', (4 - strlen($x) % 4) % 4));
+        $claims = json_decode($dec($cl), true);
+        $this->assertSame('https://fcm.googleapis.com', $claims['aud'], 'Audiencia = servidor de avisos');
+        $raw = $dec($sig);
+        $int = fn (string $b) => (ord($b[0]) & 0x80 ? "\0" . $b : (ltrim($b, "\0") === '' ? "\0" : (ord(ltrim($b, "\0")[0]) & 0x80 ? "\0" . ltrim($b, "\0") : ltrim($b, "\0"))));
+        $r = $int(substr($raw, 0, 32));
+        $sv = $int(substr($raw, 32));
+        $der = "\x30" . chr(4 + strlen($r) + strlen($sv)) . "\x02" . chr(strlen($r)) . $r . "\x02" . chr(strlen($sv)) . $sv;
+        $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . $dec($mt[2])), 64, "\n") . "-----END PUBLIC KEY-----\n";
+        $this->assertSame(1, openssl_verify("$hd.$cl", $der, $pem, OPENSSL_ALGO_SHA256), 'La firma VAPID es válida');
+        // El navegador pide el contenido: quiénes vencen y quién cumple años.
+        $items = json_decode($this->hook('/push/pending', [], ['endpoint' => $ep], [])->body, true)['items'];
+        $exp = array_values(array_filter($items, fn ($i) => $i['tag'] === 'vencimientos'))[0] ?? null;
+        $this->assertTrue($exp && str_contains($exp['title'], 'por vencer') && (bool) preg_match('/Mañana: [^\n]*Laura P\./u', $exp['body'])
+            && substr_count($exp['body'], 'Laura P.') === 1, 'Avisa quién vence y cuándo, una vez por socio');
+        $this->assertTrue((bool) array_filter($items, fn ($i) => $i['tag'] === 'cumpleanos' && str_contains($i['body'], 'Laura P.')), 'Avisa los cumpleaños');
+        $this->assertSame([], json_decode($this->hook('/push/pending', [], ['endpoint' => $ep], [])->body, true)['items'], 'Cada aviso se entrega una sola vez');
+        $this->assertSame([], json_decode($this->hook('/push/pending', [], ['endpoint' => 'https://fcm.googleapis.com/fcm/send/otro'], [])->body, true)['items'], 'Un equipo desconocido no recibe nada');
+        // Prueba manual desde la página y equipo dado de baja por el navegador (410).
+        $this->assertStatus(200, $a->post('/app/push/test'), 'El aviso de prueba sale');
+        $h->on('POST', '#^https://fcm\.googleapis\.com/#', [410, []]);
+        $a->post('/app/push/test');
+        $this->assertSame(0, (int) $this->db->value('SELECT COUNT(*) FROM push_subscriptions WHERE organization_id = ?', [$org]), 'Si el navegador ya no existe, se borra el equipo');
+        $this->assertStatus(403, $this->as('recep@a.test')->post('/app/push/settings', ['hour' => '9']), 'Recepción no cambia los ajustes del gimnasio');
+    }
 }
 
 /** Fase 5C y 5D: fidelización y recuperación de socios. */

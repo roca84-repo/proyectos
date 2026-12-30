@@ -43,6 +43,18 @@ $tasks = [
             }
         }
     }],
+    // Avisos del navegador: resumen diario de vencimientos y cumpleaños a la hora elegida por cada gimnasio.
+    'push_daily' => [300, function () use ($app, $db) {
+        $push = $app->make(\App\Domain\Notifications\PushService::class);
+        foreach ($db()->all("SELECT DISTINCT o.id, o.timezone FROM organizations o JOIN push_subscriptions s ON s.organization_id = o.id WHERE o.status <> 'cancelled'") as $o) {
+            try {
+                $push->runDaily((int) $o['id'], (string) $o['timezone']);
+            } catch (\Throwable $e) {
+                $app->log('Avisos del navegador ' . $o['id'] . ': ' . $e->getMessage());
+            }
+        }
+        $push->cleanup();
+    }],
     'messages_send' => [60, fn () => $app->make(\App\Domain\Messaging\MessageService::class)->dispatch(40)],
     // Fidelización (cumpleaños, antigüedad, vencimiento de puntos) y cierre automático de tareas de recuperación.
     'loyalty_daily' => [21600, function () use ($app, $db) {

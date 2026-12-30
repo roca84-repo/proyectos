@@ -53,6 +53,8 @@ return function (Router $r): void {
     $r->post('/webhooks/mercadopago/{key}', [Api\WebhookController::class, 'mercadopago']);
     $r->get('/webhooks/whatsapp/{key}', [Api\WebhookController::class, 'whatsappVerify']);
     $r->post('/webhooks/whatsapp/{key}', [Api\WebhookController::class, 'whatsapp']);
+    // Service worker de avisos del navegador: pide el contenido pendiente de su equipo.
+    $r->post('/push/pending', [Api\PushPendingController::class, 'pending']);
     $r->get('/api/docs', [Api\ApiDocsController::class, 'ui']);
     $r->get('/api/v1/openapi', [Api\ApiDocsController::class, 'spec']);
     $r->group('/api/v1', [], function (Router $r) {
@@ -291,6 +293,12 @@ return function (Router $r): void {
             $r->post('/settings/integrations/test', [Gym\IntegrationController::class, 'retest'], ['can:settings.update']);
             $r->post('/settings/integrations/whatsapp/send-test', [Gym\IntegrationController::class, 'sendTest'], ['can:settings.update']);
             $r->post('/settings/integrations/templates', [Gym\IntegrationController::class, 'templates'], ['can:settings.update']);
+            $r->get('/push', [Gym\PushController::class, 'index'], ['can:members.view']);
+            $r->post('/push/subscribe', [Gym\PushController::class, 'subscribe'], ['can:members.view']);
+            $r->post('/push/unsubscribe', [Gym\PushController::class, 'unsubscribe'], ['can:members.view']);
+            $r->post('/push/test', [Gym\PushController::class, 'test'], ['can:members.view']);
+            $r->post('/push/settings', [Gym\PushController::class, 'settings'], ['can:settings.update']);
+            $r->post('/push/devices/{id}/delete', [Gym\PushController::class, 'removeDevice'], ['can:members.view']);
             $r->get('/inbox', [Gym\InboxController::class, 'index'], ['can:communications.view']);
             $r->get('/inbox/stamp', [Gym\InboxController::class, 'stamp'], ['can:communications.view']);
             $r->post('/inbox/{id}/reply', [Gym\InboxController::class, 'reply'], ['can:communications.create']);
