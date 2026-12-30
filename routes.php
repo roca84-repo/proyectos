@@ -291,6 +291,9 @@ return function (Router $r): void {
             $r->post('/settings/integrations/test', [Gym\IntegrationController::class, 'retest'], ['can:settings.update']);
             $r->post('/settings/integrations/whatsapp/send-test', [Gym\IntegrationController::class, 'sendTest'], ['can:settings.update']);
             $r->post('/settings/integrations/templates', [Gym\IntegrationController::class, 'templates'], ['can:settings.update']);
+            $r->get('/inbox', [Gym\InboxController::class, 'index'], ['can:communications.view']);
+            $r->get('/inbox/stamp', [Gym\InboxController::class, 'stamp'], ['can:communications.view']);
+            $r->post('/inbox/{id}/reply', [Gym\InboxController::class, 'reply'], ['can:communications.create']);
             $r->get('/messages', [Gym\MessageController::class, 'index'], ['can:communications.view']);
             $r->post('/messages/{id}/retry', [Gym\MessageController::class, 'retry'], ['can:communications.update']);
             $r->post('/messages/{id}/cancel', [Gym\MessageController::class, 'cancel'], ['can:communications.update']);

@@ -125,6 +125,9 @@ final class WebhookController extends Controller
             return Response::json(['ok' => false], 401);
         }
         $n = app()->make(MessageService::class)->applyStatuses($org, $r->body);
-        return Response::json(['ok' => true, 'updated' => $n]);
+        $inbox = app()->make(\App\Domain\Messaging\InboxService::class);
+        $n += $inbox->applyStatuses($org, $r->body);
+        $received = $inbox->ingest($org, $r->body);
+        return Response::json(['ok' => true, 'updated' => $n, 'received' => $received]);
     }
 }

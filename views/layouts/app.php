@@ -11,6 +11,14 @@ if (!$isSaas && !$org) {
         LEFT JOIN saas_subscriptions s ON s.id = o.current_subscription_id WHERE o.id = ?', [$user['organization_id']]);
 }
 
+$inboxUnread = 0;
+if ($org && can('communications.view')) {
+    try {
+        $inboxUnread = (int) db()->value('SELECT COUNT(*) FROM whatsapp_chats WHERE organization_id = ? AND unread > 0', [(int) $org['id']]);
+    } catch (\Throwable) {
+        $inboxUnread = 0; // antes de correr la migración
+    }
+}
 $nav = $isSaas ? [
     ['/saas', 'Dashboard', 'chart', true],
     ['/saas/organizations', 'Empresas', 'building', true],
@@ -35,6 +43,7 @@ $nav = $isSaas ? [
     ['/app/expenses', 'Egresos', 'receipt', can('expenses.view')],
     ['/app/notices', 'Avisos WhatsApp', 'chat', can('members.view')],
     ['/app/recovery', 'Recuperación', 'users', can('recovery.view')],
+    ['/app/inbox', 'Bandeja WhatsApp', 'chat', can('communications.view'), $inboxUnread],
     ['/app/messages', 'Mensajes', 'chat', can('communications.view')],
     ['/app/reports', 'Reportes', 'chart', can('reports.view')],
     ['—', 'Administración', '', true],
@@ -115,10 +124,10 @@ $branches = $org ? db()->all('SELECT id, name FROM branches WHERE organization_i
       </div>
     </div>
     <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Principal">
-      <?php foreach ($nav as [$href, $text, $ic, $show]): if (!$show) continue; ?>
+      <?php foreach ($nav as $item): [$href, $text, $ic, $show] = $item; $badge = (int) ($item[4] ?? 0); if (!$show) continue; ?>
         <?php if ($href === '—'): ?><p class="sidebar-label px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-300/70"><?= e($text) ?></p><?php continue; endif ?>
         <a href="<?= e(url($href)) ?>" class="nav-link <?= $active($href) ? 'nav-active' : '' ?>" title="<?= e($text) ?>">
-          <?= icon($ic) ?><span class="sidebar-label"><?= e($text) ?></span>
+          <?= icon($ic) ?><span class="sidebar-label"><?= e($text) ?></span><?php if ($badge): ?><span class="sidebar-label ml-auto rounded-full bg-green-500 px-1.5 text-[11px] font-semibold text-white" aria-label="<?= $badge ?> sin leer"><?= $badge ?></span><?php endif ?>
         </a>
       <?php endforeach ?>
     </nav>
