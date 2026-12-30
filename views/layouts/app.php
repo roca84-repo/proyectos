@@ -43,6 +43,7 @@ $nav = $isSaas ? [
     ['/app/expenses', 'Egresos', 'receipt', can('expenses.view')],
     ['/app/notices', 'Avisos WhatsApp', 'chat', can('members.view')],
     ['/app/recovery', 'Recuperación', 'users', can('recovery.view')],
+    ['/app/push', 'Avisos en Windows', 'bell', can('members.view')],
     ['/app/inbox', 'Bandeja WhatsApp', 'chat', can('communications.view'), $inboxUnread],
     ['/app/messages', 'Mensajes', 'chat', can('communications.view')],
     ['/app/reports', 'Reportes', 'chart', can('reports.view')],
