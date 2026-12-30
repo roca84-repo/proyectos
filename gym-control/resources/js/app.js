@@ -177,6 +177,26 @@ document.addEventListener('alpine:init', () => {
     fmt(v) { return mxn.format(Number(v) || 0); },
   }));
   // Recepción: lector USB (teclado) o cámara, búsqueda manual y semáforo.
+  // Recibos y documentos dentro de la app: regresar sin salir y compartir el PDF (WhatsApp, correo, impresora…).
+  window.Alpine.data('shareFile', (cfg) => ({
+    canShare: false, busy: false, err: '', file: null,
+    async init() {
+      if (!navigator.share || !navigator.canShare) return;
+      try {
+        const res = await fetch(cfg.url, { credentials: 'same-origin' });
+        if (!res.ok) return;
+        this.file = new File([await res.blob()], cfg.name, { type: 'application/pdf' });
+        this.canShare = navigator.canShare({ files: [this.file] });
+      } catch (e) { this.canShare = false; }
+    },
+    async share() {
+      this.err = '';
+      try { await navigator.share({ files: [this.file], title: cfg.name }); } catch (e) { if (e.name !== 'AbortError') this.err = 'No se pudo compartir; usa el botón PDF.'; }
+    },
+    back(ev) {
+      if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) { ev.preventDefault(); window.history.back(); }
+    },
+  }));
   // Filtros que se aplican mientras escribes: pide la misma página y reemplaza solo los resultados.
   window.Alpine.data('liveFilter', (target) => ({
     busy: false, ctl: null,

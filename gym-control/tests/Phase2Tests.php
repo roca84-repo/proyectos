@@ -350,6 +350,11 @@ final class PaymentsTest extends Phase2Case
         $this->assertTrue(str_contains($r->body, 'comprobante interno') && str_contains($r->body, 'CFDI'), 'Leyenda de que no es CFDI');
         $b = $this->owner('b');
         $this->assertStatus(404, $b->get("/app/payments/$pid/receipt"), 'Recibo de otra empresa: 404');
+        $view = $a->get("/app/payments/$pid/recibo");
+        $this->assertTrue($view->status === 200 && str_contains($view->body, 'RECIBO DE PAGO') && str_contains($view->body, 'Volver')
+            && str_contains($view->body, "/app/payments/$pid/receipt"), 'El recibo se ve dentro de la app con botón para regresar y el PDF');
+        $this->assertTrue(!str_contains($a->get("/app/payments/$pid")->body, 'target="_blank" rel="noopener"><svg'), 'El pago abre el recibo dentro de la app');
+        $this->assertStatus(404, $b->get("/app/payments/$pid/recibo"), 'Recibo en la app de otra empresa: 404');
         $this->assertStatus(404, $b->post('/app/payments', ['member_id' => (string) self::$s['laura'], 'amount' => '10', 'payment_method_id' => (string) $this->methodId(Fixtures::$f['orgB'], 'cash'),
             'idempotency_key' => bin2hex(random_bytes(16))]), 'No se puede cobrar a socios de otra empresa');
     }

@@ -6,7 +6,7 @@ $advance = round((float) $p['amount'] - (float) $p['applied_amount'], 2);
   <div><h1 class="page-title">Pago <?= e($p['folio']) ?></h1>
     <p class="page-subtitle"><a class="link" href="<?= e(url("/app/members/{$p['member_id']}?tab=cuentas")) ?>">#<?= (int) $p['member_number'] ?> <?= e($p['member_name']) ?></a> · <?= e(local_dt($p['paid_at'])) ?></p></div>
   <div class="flex gap-2"><?= ui_badge(label('payment_status', $p['status']), status_tone($p['status'])) ?>
-    <a class="btn btn-primary" href="<?= e(url("/app/payments/{$p['id']}/receipt")) ?>" target="_blank" rel="noopener"><?= icon('download', 'h-4 w-4') ?> Recibo PDF</a></div>
+    <a class="btn btn-primary" href="<?= e(url("/app/payments/{$p['id']}/recibo")) ?>"><?= icon('receipt', 'h-4 w-4') ?> Recibo</a></div>
 </div>
 <div class="grid gap-6 lg:grid-cols-3">
   <section class="card lg:col-span-2">
