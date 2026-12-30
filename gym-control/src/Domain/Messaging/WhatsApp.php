@@ -54,6 +54,21 @@ final class WhatsApp
         return ['ok' => false, 'id' => null, 'error' => self::error($r), 'retry' => $retry];
     }
 
+    /**
+     * Mensaje de texto libre. Solo se permite dentro de las 24 horas siguientes al último mensaje del cliente.
+     * @return array{ok:bool, id:?string, error:?string, retry:bool}
+     */
+    public function sendText(string $token, string $phoneNumberId, string $to, string $text): array
+    {
+        $body = ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => $to, 'type' => 'text',
+            'text' => ['preview_url' => false, 'body' => $text]];
+        $r = $this->http->request('POST', self::GRAPH . '/' . $phoneNumberId . '/messages', ['Authorization' => 'Bearer ' . $token], $body);
+        if (in_array($r['status'], [200, 201], true) && !empty($r['json']['messages'][0]['id'])) {
+            return ['ok' => true, 'id' => (string) $r['json']['messages'][0]['id'], 'error' => null, 'retry' => false];
+        }
+        return ['ok' => false, 'id' => null, 'error' => self::error($r), 'retry' => false];
+    }
+
     /** Firma X-Hub-Signature-256 de los webhooks de Meta (HMAC-SHA256 del cuerpo con el App Secret). */
     public static function validSignature(string $appSecret, string $header, string $rawBody): bool
     {

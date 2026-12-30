@@ -570,6 +570,52 @@ final class OnlineTest extends Phase5Case
         }
         $this->assertStatus(403, $this->as('recep@a.test')->get('/app/settings/integrations'), 'Recepción no configura integraciones');
     }
+
+    public function testWhatsAppInbox(): void
+    {
+        $s = $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]);
+        $send = fn (array $body) => $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $msg = fn (string $from, string $id, array $content, string $name = '') => ['entry' => [['changes' => [['field' => 'messages', 'value' => [
+            'contacts' => $name ? [['wa_id' => $from, 'profile' => ['name' => $name]]] : [], 'messages' => [['from' => $from, 'id' => $id, 'timestamp' => (string) time()] + $content]]]]]]];
+        $r = $send($msg('5219931234567', 'wamid.IN1', ['type' => 'text', 'text' => ['body' => '¿A qué hora abren mañana?']], 'Lau'));
+        $this->assertStatus(200, $r, 'Meta entrega el mensaje entrante');
+        $chat = $this->db->one('SELECT * FROM whatsapp_chats WHERE organization_id = ? AND wa_id = ?', [$org, '5219931234567']);
+        $this->assertTrue($chat && (int) $chat['member_id'] === $s['m'] && (int) $chat['unread'] === 1, 'Se crea la conversación ligada a la socia por su número');
+        $send($msg('5219931234567', 'wamid.IN1', ['type' => 'text', 'text' => ['body' => '¿A qué hora abren mañana?']], 'Lau'));
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chat_messages WHERE chat_id = ?', [$chat['id']]), 'Un aviso repetido de Meta no duplica');
+        $send($msg('5219990001111', 'wamid.IN2', ['type' => 'image', 'image' => ['caption' => 'mi comprobante']]));
+        $this->assertSame('[Imagen] mi comprobante', $this->db->value("SELECT body FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.IN2'"), 'Las fotos se anotan con su texto');
+        $a = $this->owner('a');
+        $list = $a->get('/app/inbox')->body;
+        $this->assertTrue(str_contains($list, 'Bandeja WhatsApp') && str_contains($list, 'Pagos') && str_contains($list, '+5219990001111'), 'La bandeja lista ambas conversaciones');
+        $page = $a->get('/app/inbox?chat=' . $chat['id'])->body;
+        $this->assertTrue(str_contains($page, '¿A qué hora abren mañana?') && str_contains($page, 'Enviar'), 'Se lee el mensaje y se puede responder');
+        $this->assertSame(0, (int) $this->db->value('SELECT unread FROM whatsapp_chats WHERE id = ?', [$chat['id']]), 'Al abrirla queda leída');
+        $h = $this->http();
+        $h->on('POST', '#/1234567890/messages$#', [200, ['messages' => [['id' => 'wamid.OUT1']]]]);
+        $a->post('/app/inbox/' . $chat['id'] . '/reply', ['body' => 'Abrimos a las 6:00. ¡Te esperamos!']);
+        $sent = $h->last('#/1234567890/messages$#')['json'];
+        $this->assertSame(['5219931234567', 'text', 'Abrimos a las 6:00. ¡Te esperamos!'], [$sent['to'], $sent['type'], $sent['text']['body']], 'Responde con texto libre al número de WhatsApp');
+        $this->assertSame('sent', $this->db->value("SELECT status FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.OUT1'"), 'Guarda la respuesta');
+        $send(['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.OUT1', 'status' => 'read']]]]]]]]);
+        $this->assertSame('read', $this->db->value("SELECT status FROM whatsapp_chat_messages WHERE provider_message_id = 'wamid.OUT1'"), 'Meta avisa que la leyó');
+        $stamp = json_decode($a->get('/app/inbox/stamp')->body, true);
+        $this->assertTrue(isset($stamp['stamp'], $stamp['unread']) && (int) $stamp['unread'] === 1, 'La pantalla puede saber si llegó algo nuevo');
+        // Fuera de la ventana de 24 horas no se puede responder con texto libre.
+        $this->db->query('UPDATE whatsapp_chats SET last_inbound_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 25 HOUR) WHERE id = ?', [$chat['id']]);
+        $before = count($h->calls ?? []);
+        $a->post('/app/inbox/' . $chat['id'] . '/reply', ['body' => 'Hola de nuevo']);
+        $this->assertTrue(str_contains((string) json_encode($a->flash(), JSON_UNESCAPED_UNICODE), '24 horas'), 'Explica la regla de 24 horas');
+        $this->assertSame(0, (int) $this->db->value("SELECT COUNT(*) FROM whatsapp_chat_messages WHERE body = 'Hola de nuevo'"), 'Y no envía nada');
+        $this->assertTrue(str_contains($a->get('/app/inbox?chat=' . $chat['id'])->body, 'Pasaron más de 24 horas'), 'La pantalla lo indica');
+        // Aislamiento y permisos.
+        $this->assertStatus(404, $this->owner('b')->get('/app/inbox?chat=' . $chat['id']), 'Otra empresa no ve la conversación');
+        $this->assertStatus(403, $this->as('recep@a.test')->get('/app/inbox'), 'Recepción sin permiso de comunicaciones no la ve');
+        $this->assertSame(0, $this->app->make(\App\Domain\Messaging\InboxService::class)->applyStatuses(Fixtures::$f['orgB'],
+            ['entry' => [['changes' => [['value' => ['statuses' => [['id' => 'wamid.OUT1', 'status' => 'failed']]]]]]]]), 'Otra empresa no altera respuestas ajenas');
+    }
 }
 
 /** Fase 5C y 5D: fidelización y recuperación de socios. */
