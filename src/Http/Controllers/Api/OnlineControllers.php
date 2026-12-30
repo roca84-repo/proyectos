@@ -119,15 +119,43 @@ final class WebhookController extends Controller
     public function whatsapp(Request $r, string $key): Response
     {
         $ints = app()->make(IntegrationService::class);
-        $org = $ints->byWebhookKey('whatsapp', $key) ?? throw new HttpException(404);
+        $org = $ints->byWebhookKey('whatsapp', $key);
+        $counts = ['msgs' => 0, 'statuses' => 0];
+        foreach ($r->body['entry'] ?? [] as $e) {
+            foreach ($e['changes'] ?? [] as $c) {
+                $counts['msgs'] += count($c['value']['messages'] ?? []);
+                $counts['statuses'] += count($c['value']['statuses'] ?? []);
+            }
+        }
+        if (!$org) {
+            self::waLog('org=? 404', $counts);
+            throw new HttpException(404);
+        }
         $secret = (string) ($ints->get($org, 'whatsapp')['secrets']['app_secret'] ?? '');
         if (!WhatsApp::validSignature($secret, $r->header('X-Hub-Signature-256'), $r->raw())) {
+            self::waLog("org=$org 401 firma inválida", $counts);
             return Response::json(['ok' => false], 401);
         }
-        $n = app()->make(MessageService::class)->applyStatuses($org, $r->body);
-        $inbox = app()->make(\App\Domain\Messaging\InboxService::class);
-        $n += $inbox->applyStatuses($org, $r->body);
-        $received = $inbox->ingest($org, $r->body);
+        try {
+            $n = app()->make(MessageService::class)->applyStatuses($org, $r->body);
+            $inbox = app()->make(\App\Domain\Messaging\InboxService::class);
+            $n += $inbox->applyStatuses($org, $r->body);
+            $received = $inbox->ingest($org, $r->body);
+        } catch (\Throwable $e) {
+            self::waLog("org=$org 500 " . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300), $counts);
+            throw $e;
+        }
+        self::waLog("org=$org 200 actualizados=$n nuevos=$received", $counts);
         return Response::json(['ok' => true, 'updated' => $n, 'received' => $received]);
+    }
+
+    /** Bitácora mínima del webhook de WhatsApp (sin contenido de mensajes). */
+    private static function waLog(string $what, array $counts): void
+    {
+        $file = app()->basePath . '/storage/logs/whatsapp-webhook.log';
+        if (is_file($file) && filesize($file) > 1_000_000) {
+            @rename($file, $file . '.1');
+        }
+        @file_put_contents($file, gmdate('Y-m-d H:i:s') . " UTC $what mensajes={$counts['msgs']} estados={$counts['statuses']}\n", FILE_APPEND | LOCK_EX);
     }
 }
