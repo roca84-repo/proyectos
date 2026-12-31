@@ -756,6 +756,38 @@ final class OnlineTest extends Phase5Case
         $this->assertTrue(($r->headers['Content-Type'] ?? '') === 'application/octet-stream' && str_starts_with($r->headers['Content-Disposition'] ?? '', 'attachment'), 'Archivos no seguros solo se descargan');
         $this->assertStatus(404, $this->owner('b')->get('/app/inbox/media/' . $img['id']), 'Otra empresa no ve los archivos');
     }
+
+    public function testInboxPushNotification(): void
+    {
+        $this->setupOnline();
+        $org = Fixtures::$f['orgA'];
+        $push = $this->app->make(\App\Domain\Notifications\PushService::class);
+        $push->saveSettings($org, ['enabled' => '1', 'hour' => '8', 'days' => '3', 'expiring' => '1', 'birthdays' => '1', 'inbox' => '1']);
+        $epOwner = 'https://fcm.googleapis.com/fcm/send/owner-' . bin2hex(random_bytes(6));
+        $epRecep = 'https://fcm.googleapis.com/fcm/send/recep-' . bin2hex(random_bytes(6));
+        $this->owner('a')->post('/app/push/subscribe', ['endpoint' => $epOwner]);
+        $this->as('recep@a.test')->post('/app/push/subscribe', ['endpoint' => $epRecep]);
+        $this->assertSame(2, (int) $this->db->value('SELECT COUNT(*) FROM push_subscriptions WHERE organization_id = ? AND endpoint_hash IN (?, ?)',
+            [$org, hash('sha256', $epOwner), hash('sha256', $epRecep)]), 'Ambos equipos con avisos');
+        $h = $this->http();
+        $h->on('POST', '#^https://fcm\.googleapis\.com/#', [201, []]);
+        $key = $this->db->value("SELECT webhook_key FROM organization_integrations WHERE organization_id = ? AND provider = 'whatsapp'", [$org]);
+        $body = ['entry' => [['changes' => [['field' => 'messages', 'value' => ['contacts' => [['wa_id' => '5219931234567', 'profile' => ['name' => 'Lau']]],
+            'messages' => [['from' => '5219931234567', 'id' => 'wamid.PUSH1', 'timestamp' => (string) time(), 'type' => 'text', 'text' => ['body' => '¿Tienen clase de box hoy?']]]]]]]]];
+        $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $this->assertTrue((bool) $h->last('#fcm\.googleapis\.com/fcm/send/owner-#'), 'Despierta el equipo del dueño al llegar un mensaje');
+        $this->assertSame(null, $h->last('#fcm\.googleapis\.com/fcm/send/recep-#'), 'Recepción sin permiso de comunicaciones no recibe el aviso');
+        $items = json_decode($this->hook('/push/pending', [], ['endpoint' => $epOwner], [])->body, true)['items'];
+        $wa = array_values(array_filter($items, fn ($i) => str_starts_with($i['tag'], 'wa-')))[0] ?? null;
+        $this->assertTrue($wa && str_contains($wa['title'], 'WhatsApp · Laura') && str_contains($wa['body'], '¿Tienen clase de box hoy?')
+            && str_contains($wa['url'], '/app/inbox?chat='), 'El aviso dice quién escribió, el texto y abre la conversación');
+        $push->saveSettings($org, ['enabled' => '1', 'hour' => '8', 'days' => '3', 'expiring' => '1', 'birthdays' => '1']);
+        $calls = count($h->log);
+        $body['entry'][0]['changes'][0]['value']['messages'][0]['id'] = 'wamid.PUSH2';
+        $this->hook("/webhooks/whatsapp/$key", [], $body, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($body), 'appsecret123')]);
+        $this->assertSame($calls, count($h->log), 'Si se desactiva, ya no avisa');
+        $this->db->query('DELETE FROM push_subscriptions WHERE organization_id = ?', [$org]);
+    }
 }
 
 /** Fase 5C y 5D: fidelización y recuperación de socios. */

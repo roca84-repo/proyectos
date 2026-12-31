@@ -10,7 +10,7 @@ $canEdit = can('settings.update');
 ?>
 <div class="page-header">
   <div><h1 class="page-title">Avisos en Windows</h1>
-  <p class="page-subtitle">Recibe en la esquina de la pantalla las mensualidades por vencer y los cumpleaños del día, aunque GYM CONTROL esté cerrado.</p></div>
+  <p class="page-subtitle">Recibe en la esquina de la pantalla (o en el celular) las mensualidades por vencer, los cumpleaños del día y los mensajes nuevos de WhatsApp, aunque GYM CONTROL esté cerrado.</p></div>
 </div>
 
 <div class="grid gap-4 lg:grid-cols-2">
@@ -42,7 +42,7 @@ $canEdit = can('settings.update');
   </section>
 
   <section class="card">
-    <h2 class="text-base font-semibold text-slate-900">Resumen diario del gimnasio</h2>
+    <h2 class="text-base font-semibold text-slate-900">Qué avisar</h2>
     <form method="post" action="<?= e(url('/app/push/settings')) ?>" class="mt-3 space-y-3">
       <?= csrf_field() ?>
       <fieldset <?= $canEdit ? '' : 'disabled' ?> class="space-y-3">
@@ -58,6 +58,7 @@ $canEdit = can('settings.update');
           Mensualidades que vencen hoy y en los próximos
           <input type="number" name="days" min="0" max="15" value="<?= (int) $cfg['days'] ?>" class="input w-20" aria-label="Días"> días</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="birthdays" value="1" <?= $cfg['birthdays'] ? 'checked' : '' ?>> Cumpleaños del día</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="inbox" value="1" <?= $cfg['inbox'] ? 'checked' : '' ?>> Mensajes nuevos de WhatsApp, al instante (a quien puede ver la Bandeja)</label>
       </fieldset>
       <?php if ($canEdit): ?><button class="btn btn-primary">Guardar</button><?php else: ?><p class="text-xs text-slate-500">Solo quien puede cambiar la configuración del gimnasio edita estos ajustes.</p><?php endif ?>
       <p class="text-xs text-slate-500">El aviso dice quiénes son; al hacer clic se abre «Avisos WhatsApp» con la lista para escribirles. Llega a todos los equipos donde el personal haya activado los avisos.<?php if ($cfg['last_digest']): ?> Último resumen: <?= e(local_date($cfg['last_digest'])) ?>.<?php endif ?></p>

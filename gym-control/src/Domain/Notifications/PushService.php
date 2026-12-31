@@ -15,7 +15,7 @@ use App\Support\HttpClient;
  */
 final class PushService
 {
-    public const DEFAULTS = ['enabled' => true, 'hour' => 8, 'days' => 3, 'expiring' => true, 'birthdays' => true];
+    public const DEFAULTS = ['enabled' => true, 'hour' => 8, 'days' => 3, 'expiring' => true, 'birthdays' => true, 'inbox' => true];
 
     /** @param string $subject URL del sitio (contacto VAPID que piden Google, Microsoft y Mozilla). */
     public function __construct(private Database $db, private HttpClient $http, private string $keyFile, private string $subject)
@@ -120,7 +120,7 @@ final class PushService
         $this->db->transaction(function () use ($orgId, $d) {
             $s = json_decode((string) $this->db->value('SELECT settings FROM organizations WHERE id = ? FOR UPDATE', [$orgId]), true) ?: [];
             $s['push'] = ['enabled' => !empty($d['enabled']), 'hour' => max(5, min(22, (int) ($d['hour'] ?? 8))), 'days' => max(0, min(15, (int) ($d['days'] ?? 3))),
-                'expiring' => !empty($d['expiring']), 'birthdays' => !empty($d['birthdays']), 'last_digest' => $s['push']['last_digest'] ?? null];
+                'expiring' => !empty($d['expiring']), 'birthdays' => !empty($d['birthdays']), 'inbox' => !empty($d['inbox']), 'last_digest' => $s['push']['last_digest'] ?? null];
             $this->db->update('organizations', ['settings' => json_encode($s, JSON_UNESCAPED_UNICODE), 'updated_at' => Database::now()], ['id' => $orgId]);
         });
     }
@@ -208,13 +208,18 @@ final class PushService
     }
 
     /** Deja los avisos pendientes para cada equipo del gimnasio y despierta a los navegadores. Devuelve a cuántos llegó. */
-    public function queue(int $orgId, array $items, ?int $onlyUser = null): int
+    public function queue(int $orgId, array $items, ?int $onlyUser = null, ?array $users = null, int $timeout = 15): int
     {
         $p = [$orgId];
         $extra = '';
         if ($onlyUser !== null) {
-            $extra = ' AND s.user_id = ?';
-            $p[] = $onlyUser;
+            $users = [$onlyUser];
+        }
+        if ($users !== null) {
+            if (!$users) {
+                return 0;
+            }
+            $extra = ' AND s.user_id IN (' . implode(',', array_map('intval', $users)) . ')';
         }
         $subs = $this->db->all("SELECT s.id, s.endpoint FROM push_subscriptions s JOIN users u ON u.id = s.user_id
             WHERE s.organization_id = ? AND u.organization_id = s.organization_id AND u.status = 'active'" . $extra, $p);
@@ -225,15 +230,51 @@ final class PushService
                 $this->db->insert('push_notifications', ['subscription_id' => $s['id'], 'tag' => $it['tag'], 'title' => mb_substr($it['title'], 0, 120),
                     'body' => mb_substr($it['body'], 0, 1000), 'url' => $it['url'], 'created_at' => $now]);
             }
-            $ok += (int) $this->ping((int) $s['id'], (string) $s['endpoint']);
+            $ok += (int) $this->ping((int) $s['id'], (string) $s['endpoint'], $timeout);
         }
         return $ok;
     }
 
-    private function ping(int $subId, string $endpoint): bool
+    /**
+     * Aviso al instante de mensajes nuevos en la Bandeja de WhatsApp, a quien tenga permiso de ver comunicaciones.
+     * @param list<int> $chatIds conversaciones que recibieron mensajes
+     */
+    public function notifyInbox(int $orgId, array $chatIds): int
     {
-        $r = $this->http->request('POST', $endpoint, ['Authorization' => $this->vapidHeader($endpoint), 'TTL' => '86400', 'Urgency' => 'normal',
-            'Content-Length' => '0'], null, 15);
+        $chatIds = array_values(array_unique(array_map('intval', $chatIds)));
+        if (!$chatIds || !$this->settings($orgId)['inbox']) {
+            return 0;
+        }
+        $gate = new \App\Domain\Identity\Gate($this->db);
+        $users = [];
+        foreach ($this->db->all("SELECT DISTINCT u.* FROM push_subscriptions s JOIN users u ON u.id = s.user_id
+            WHERE s.organization_id = ? AND u.organization_id = s.organization_id AND u.status = 'active'", [$orgId]) as $u) {
+            if ($gate->allows($u, 'communications.view')) {
+                $users[] = (int) $u['id'];
+            }
+        }
+        if (!$users) {
+            return 0;
+        }
+        $items = [];
+        foreach ($chatIds as $id) {
+            $c = $this->db->one("SELECT c.id, c.wa_id, c.contact_name, c.unread, c.last_preview, CONCAT(m.first_name, ' ', m.last_name) AS member_name
+                FROM whatsapp_chats c LEFT JOIN members m ON m.id = c.member_id WHERE c.organization_id = ? AND c.id = ?", [$orgId, $id]);
+            if (!$c) {
+                continue;
+            }
+            $who = trim((string) ($c['member_name'] ?: $c['contact_name'])) ?: '+' . $c['wa_id'];
+            $n = (int) $c['unread'];
+            $items[] = ['tag' => 'wa-' . $c['id'], 'url' => '/app/inbox?chat=' . $c['id'] . '#fin', 'title' => 'WhatsApp · ' . mb_substr($who, 0, 60),
+                'body' => ($n > 1 ? "$n mensajes sin leer\n" : '') . mb_substr((string) $c['last_preview'], 0, 200)];
+        }
+        return $items ? $this->queue($orgId, $items, null, $users, 5) : 0;
+    }
+
+    private function ping(int $subId, string $endpoint, int $timeout = 15): bool
+    {
+        $r = $this->http->request('POST', $endpoint, ['Authorization' => $this->vapidHeader($endpoint), 'TTL' => '86400', 'Urgency' => 'high',
+            'Content-Length' => '0'], null, $timeout);
         if ($r['status'] >= 200 && $r['status'] < 300) {
             $this->db->update('push_subscriptions', ['last_success_at' => Database::now(), 'last_error' => null], ['id' => $subId]);
             return true;

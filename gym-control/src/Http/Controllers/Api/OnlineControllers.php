@@ -145,6 +145,13 @@ final class WebhookController extends Controller
             self::waLog("org=$org 500 " . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300), $counts);
             throw $e;
         }
+        if ($received > 0) {
+            try {
+                app()->make(\App\Domain\Notifications\PushService::class)->notifyInbox($org, $inbox->touchedChats);
+            } catch (\Throwable $e) {
+                app()->log('Aviso de mensaje nuevo: ' . $e->getMessage()); // el mensaje ya quedó guardado
+            }
+        }
         self::waLog("org=$org 200 actualizados=$n nuevos=$received", $counts);
         return Response::json(['ok' => true, 'updated' => $n, 'received' => $received]);
     }
