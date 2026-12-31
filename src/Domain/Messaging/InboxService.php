@@ -18,6 +18,9 @@ final class InboxService
     private const TYPE_LABELS = ['image' => '[Imagen]', 'audio' => '[Audio]', 'voice' => '[Nota de voz]', 'video' => '[Video]', 'document' => '[Documento]',
         'sticker' => '[Sticker]', 'location' => '[Ubicación]', 'contacts' => '[Contacto]', 'reaction' => '[Reacción]', 'unsupported' => '[Mensaje no compatible]'];
 
+    /** @var list<int> Conversaciones que recibieron mensajes en el último ingest() (para avisar al personal). */
+    public array $touchedChats = [];
+
     public function __construct(private Database $db, private IntegrationService $integrations, private WhatsApp $wa)
     {
     }
@@ -26,6 +29,7 @@ final class InboxService
     public function ingest(int $orgId, array $payload): int
     {
         $n = 0;
+        $this->touchedChats = [];
         foreach ($payload['entry'] ?? [] as $entry) {
             foreach ($entry['changes'] ?? [] as $ch) {
                 $value = $ch['value'] ?? [];
@@ -73,6 +77,7 @@ final class InboxService
             $this->db->insert('whatsapp_chat_messages', ['organization_id' => $orgId, 'chat_id' => $chatId, 'direction' => 'in', 'type' => $type,
                 'body' => $body, 'media_id' => $mediaId, 'media_mime' => $mediaMime, 'media_name' => $mediaName,
                 'provider_message_id' => $wamid, 'status' => 'received', 'created_at' => $at, 'updated_at' => $now]);
+            $this->touchedChats[] = (int) $chatId;
             return 1;
         });
     }
