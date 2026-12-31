@@ -94,6 +94,23 @@ final class PosTest extends Phase5Case
         $this->assertTrue(str_contains($tk, $s['folio']) && str_contains($tk, 'data-back'), 'Ticket imprimible con botón para regresar');
     }
 
+    public function testSalesReports(): void
+    {
+        $p = $this->setup5();
+        $a = $this->owner('a');
+        $this->sell($a, [$p['prot'] => 1, $p['agua'] => 2], ['received' => '600']);
+        $s = $this->lastSale();
+        $idx = $a->get('/app/reports')->body;
+        $this->assertTrue(str_contains($idx, 'r=sales') && str_contains($idx, 'r=sales_products') && !str_contains($idx, 'fases 3 a 5'), 'Ventas aparece en Reportes');
+        $rep = $a->get('/app/reports/view?r=sales')->body;
+        $this->assertTrue(str_contains($rep, $s['folio']) && str_contains($rep, 'Ticket promedio') && str_contains($rep, '‹ Reportes'), 'Reporte de ventas con regreso al menú');
+        $prod = $a->get('/app/reports/view?r=sales_products')->body;
+        $this->assertTrue(str_contains($prod, 'Utilidad bruta') && str_contains($prod, 'Productos distintos'), 'Reporte de productos vendidos');
+        $x = $a->get('/app/reports/export?r=sales');
+        $this->assertTrue($x->status === 200 && str_contains($x->headers['Content-Type'] ?? '', 'spreadsheet'), 'Se exporta a Excel');
+        $this->assertSame(200, $a->get('/app/reports/view?r=income')->status, 'Los demás reportes siguen igual');
+    }
+
     public function testNoSaleWithoutStockUnlessAllowed(): void
     {
         $p = $this->setup5();
@@ -755,6 +772,16 @@ final class OnlineTest extends Phase5Case
         $r = $a->get('/app/inbox/media/' . $htm['id']);
         $this->assertTrue(($r->headers['Content-Type'] ?? '') === 'application/octet-stream' && str_starts_with($r->headers['Content-Disposition'] ?? '', 'attachment'), 'Archivos no seguros solo se descargan');
         $this->assertStatus(404, $this->owner('b')->get('/app/inbox/media/' . $img['id']), 'Otra empresa no ve los archivos');
+        // Eliminar la conversación: se van los mensajes y los archivos guardados.
+        $file = $this->app->basePath . '/storage/app/private/' . $this->db->value('SELECT media_path FROM whatsapp_chat_messages WHERE id = ?', [$img['id']]);
+        $this->assertTrue(is_file($file), 'El archivo existe antes de borrar');
+        $this->owner('b')->post('/app/inbox/' . $chat . '/delete');
+        $this->assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chats WHERE id = ?', [$chat]), 'Otra empresa no puede borrarla');
+        $this->assertTrue(str_contains($page, '/app/inbox/' . $chat . '/delete'), 'El chat ofrece eliminar la conversación');
+        $a->post('/app/inbox/' . $chat . '/delete');
+        $this->assertSame([0, 0], [(int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chats WHERE id = ?', [$chat]),
+            (int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chat_messages WHERE chat_id = ?', [$chat])], 'Se borran la conversación y sus mensajes');
+        $this->assertTrue(!is_file($file), 'Y los archivos guardados');
     }
 
     public function testInboxPushNotification(): void

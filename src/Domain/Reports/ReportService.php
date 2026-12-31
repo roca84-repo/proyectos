@@ -26,7 +26,11 @@ final class ReportService
         'attendance' => ['Asistencias', 'Entradas por día y sucursal, con socios distintos y accesos rechazados.'],
         'classes' => ['Ocupación de clases', 'Por actividad: clases, lugares, reservas, asistencias, inasistencias y ocupación.'],
         'inactivity' => ['Socios sin asistir', 'Socios con membresía vigente que no han venido en el periodo.'],
+        'sales' => ['Ventas', 'Tickets del punto de venta con descuentos, devoluciones y neto, por vendedor y método.'],
+        'sales_products' => ['Productos vendidos', 'Piezas e importe por producto, con costo y utilidad bruta.'],
     ];
+    /** Reportes que además requieren permiso del punto de venta. */
+    public const POS_REPORTS = ['sales', 'sales_products'];
 
     public function __construct(private TenantDb $t)
     {
@@ -78,6 +82,8 @@ final class ReportService
             'attendance' => $this->attendance($f),
             'inactivity' => $this->inactivity($f),
             'classes' => $this->classes($f),
+            'sales' => $this->sales($f),
+            'sales_products' => $this->salesProducts($f),
             default => throw new \App\Core\HttpException(404),
         };
     }
@@ -236,6 +242,76 @@ final class ReportService
         }
         return ['columns' => ['Fecha', 'Categoría', 'Proveedor', 'Concepto', 'Método', 'Registró', 'Estado', 'Importe'], 'rows' => $out,
             'totals' => ['', '', '', '', '', '', 'Total activo', money($total)]];
+    }
+
+    private function sales(array $f): array
+    {
+        [$a, $b] = $this->utc($f['from'], $f['to']);
+        $p = ['a' => $a, 'b' => $b];
+        $w = $this->branchSql('s.branch_id', $f, $p);
+        if (!empty($f['method'])) {
+            $w .= ' AND s.method_kind = :mk';
+            $p['mk'] = $f['method'];
+        }
+        if (!empty($f['user_id'])) {
+            $w .= ' AND s.sold_by = :uid';
+            $p['uid'] = (int) $f['user_id'];
+        }
+        $rows = $this->t->all("SELECT s.folio, s.created_at, s.customer_name, s.subtotal, s.discount, s.total, s.refunded, s.status, b.name AS branch_name, pm.name AS method_name,
+                u.name AS seller, CONCAT(m.first_name, ' ', m.last_name) AS member_name,
+                (SELECT SUM(quantity) FROM sale_items si WHERE si.organization_id = s.organization_id AND si.sale_id = s.id) AS units
+            FROM sales s JOIN branches b ON b.id = s.branch_id JOIN payment_methods pm ON pm.id = s.payment_method_id JOIN users u ON u.id = s.sold_by
+            LEFT JOIN members m ON m.id = s.member_id
+            WHERE s.organization_id = :org AND s.created_at BETWEEN :a AND :b $w ORDER BY s.created_at", $p);
+        $t = ['units' => 0, 'sub' => 0.0, 'disc' => 0.0, 'total' => 0.0, 'ref' => 0.0];
+        $out = [];
+        foreach ($rows as $r) {
+            $net = (float) $r['total'] - (float) $r['refunded'];
+            $out[] = [$r['folio'], local_dt($r['created_at']), $r['branch_name'], $r['member_name'] ?: ($r['customer_name'] ?: 'Público en general'), (int) $r['units'],
+                money($r['subtotal']), money($r['discount']), money($r['total']), money($r['refunded']), money($net), $r['method_name'], $r['seller'], label('sale_status', $r['status'])];
+            $t['units'] += (int) $r['units'];
+            $t['sub'] += (float) $r['subtotal'];
+            $t['disc'] += (float) $r['discount'];
+            $t['total'] += (float) $r['total'];
+            $t['ref'] += (float) $r['refunded'];
+        }
+        $n = count($rows);
+        $net = $t['total'] - $t['ref'];
+        return ['columns' => ['Folio', 'Fecha', 'Sucursal', 'Cliente', 'Piezas', 'Subtotal', 'Descuento', 'Total', 'Devuelto', 'Neto', 'Método', 'Vendió', 'Estado'],
+            'rows' => $out, 'totals' => ['Total', '', '', '', $t['units'], money($t['sub']), money($t['disc']), money($t['total']), money($t['ref']), money($net), '', '', ''],
+            'summary' => [['Ventas', (string) $n], ['Vendido', money($t['total'])], ['Devoluciones', money($t['ref'])], ['Neto', money($net)],
+                ['Ticket promedio', money($n ? $net / $n : 0)]]];
+    }
+
+    private function salesProducts(array $f): array
+    {
+        [$a, $b] = $this->utc($f['from'], $f['to']);
+        $p = ['a' => $a, 'b' => $b];
+        $w = $this->branchSql('s.branch_id', $f, $p);
+        if (!empty($f['user_id'])) {
+            $w .= ' AND s.sold_by = :uid';
+            $p['uid'] = (int) $f['user_id'];
+        }
+        $rows = $this->t->all("SELECT pr.name, pr.sku, SUM(si.quantity) AS sold, SUM(si.returned_qty) AS returned,
+                SUM((si.quantity - si.returned_qty) * si.unit_price) AS amount, SUM((si.quantity - si.returned_qty) * si.unit_cost) AS cost
+            FROM sale_items si JOIN sales s ON s.organization_id = si.organization_id AND s.id = si.sale_id JOIN products pr ON pr.id = si.product_id
+            WHERE si.organization_id = :org AND s.created_at BETWEEN :a AND :b $w
+            GROUP BY si.product_id, pr.name, pr.sku ORDER BY amount DESC, pr.name", $p);
+        $t = ['sold' => 0, 'ret' => 0, 'amount' => 0.0, 'cost' => 0.0];
+        $out = [];
+        foreach ($rows as $r) {
+            $netQty = (int) $r['sold'] - (int) $r['returned'];
+            $out[] = [$r['name'], $r['sku'] ?: '—', (int) $r['sold'], (int) $r['returned'], $netQty, money($r['amount']), money($r['cost']), money((float) $r['amount'] - (float) $r['cost'])];
+            $t['sold'] += (int) $r['sold'];
+            $t['ret'] += (int) $r['returned'];
+            $t['amount'] += (float) $r['amount'];
+            $t['cost'] += (float) $r['cost'];
+        }
+        return ['columns' => ['Producto', 'SKU', 'Vendidas', 'Devueltas', 'Netas', 'Venta neta', 'Costo', 'Utilidad bruta'], 'rows' => $out,
+            'totals' => ['Total', '', $t['sold'], $t['ret'], $t['sold'] - $t['ret'], money($t['amount']), money($t['cost']), money($t['amount'] - $t['cost'])],
+            'summary' => [['Productos distintos', (string) count($rows)], ['Piezas netas', (string) ($t['sold'] - $t['ret'])], ['Venta neta', money($t['amount'])],
+                ['Utilidad bruta', money($t['amount'] - $t['cost'])]],
+            'note' => 'Importes por producto antes de los descuentos aplicados al ticket completo.'];
     }
 
     private function cashSessions(array $f): array
