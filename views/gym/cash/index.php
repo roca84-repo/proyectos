@@ -54,12 +54,12 @@ $kinds = App\Domain\Cash\CashService::KINDS;
   <?php endif ?>
 
   <section class="card mt-6 p-0">
-    <div class="flex items-center justify-between px-5 py-4"><h2 class="card-title">Movimientos del turno</h2><a class="link text-sm" href="<?= e(url("/app/cash/sessions/{$open['id']}")) ?>">Ver detalle</a></div>
+    <div class="px-5 py-4"><h2 class="card-title">Movimientos del turno</h2></div>
     <div class="table-wrap"><table class="table text-sm">
-      <thead><tr><th>Hora</th><th>Tipo</th><th>Método</th><th>Descripción</th><th>Usuario</th><th class="text-right">Importe</th></tr></thead>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Tipo</th><th>Método</th><th>Descripción</th><th>Usuario</th><th class="text-right">Importe</th></tr></thead>
       <tbody>
-      <?php foreach (array_reverse(array_slice($open['movements'], -20)) as $m): ?>
-        <tr><td><?= e(local_dt($m['created_at'], 'H:i')) ?></td><td><?= e(label('cash_movement', $m['type'])) ?></td><td><?= e($kinds[$m['method_kind']] ?? $m['method_kind']) ?></td>
+      <?php foreach (array_reverse($open['movements']) as $m): ?>
+        <tr><td class="whitespace-nowrap"><?= e(local_dt($m['created_at'], 'd/m/Y')) ?></td><td><?= e(local_dt($m['created_at'], 'H:i')) ?></td><td><?= e(label('cash_movement', $m['type'])) ?></td><td><?= e($kinds[$m['method_kind']] ?? $m['method_kind']) ?></td>
           <td><?= e($m['description']) ?></td><td><?= e($m['user_name']) ?></td><td class="text-right font-medium <?= (float) $m['amount'] < 0 ? 'text-red-700' : '' ?>"><?= e(money($m['amount'])) ?></td></tr>
       <?php endforeach ?>
       </tbody>
