@@ -327,7 +327,11 @@ final class ReportController extends GymController
 {
     public function index(Request $r): Response
     {
-        return view('gym/reports/index', ['reports' => ReportService::REPORTS]);
+        $reports = ReportService::REPORTS;
+        if (!can('pos.view')) {
+            $reports = array_diff_key($reports, array_flip(ReportService::POS_REPORTS));
+        }
+        return view('gym/reports/index', ['reports' => $reports]);
     }
 
     public function show(Request $r): Response
@@ -344,6 +348,9 @@ final class ReportController extends GymController
     {
         if (!isset(ReportService::REPORTS[$key])) {
             throw new HttpException(404);
+        }
+        if (in_array($key, ReportService::POS_REPORTS, true) && !can('pos.view')) {
+            throw new HttpException(403);
         }
         $f = [];
         foreach (['from', 'to'] as $k) {

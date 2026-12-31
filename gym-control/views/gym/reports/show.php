@@ -3,15 +3,18 @@ App\Core\View::extend('layouts/app', ['title' => $meta[0], 'breadcrumbs' => [['R
 $noDates = in_array($key, ['receivables', 'members'], true);
 $qs = http_build_query(array_filter(['r' => $key] + $f));
 ?>
+<a href="<?= e(url('/app/reports')) ?>" class="btn btn-secondary btn-sm mb-3">‹ Reportes</a>
 <div class="page-header"><div><h1 class="page-title"><?= e($meta[0]) ?></h1><p class="page-subtitle"><?= e($meta[1]) ?></p></div>
   <?php if (can('reports.export')): ?><a class="btn btn-secondary" href="<?= e(url('/app/reports/export?' . $qs)) ?>"><?= icon('download', 'h-4 w-4') ?> Exportar</a><?php endif ?></div>
 <form method="get" action="<?= e(url('/app/reports/view')) ?>" class="card mb-4 flex flex-wrap items-end gap-3">
   <input type="hidden" name="r" value="<?= e($key) ?>">
   <?php if (!$noDates): ?><?= ui_field('from', 'Desde', $f['from'], ['type' => 'date']) ?><?= ui_field('to', 'Hasta', $f['to'], ['type' => 'date']) ?><?php endif ?>
   <?= ui_select('branch_id', 'Sucursal', array_column(array_filter($branches, fn ($b) => tenant()->canUseBranch((int) $b['id'])), 'name', 'id'), $f['branch_id'] ?? '', ['placeholder' => 'Todas']) ?>
-  <?php if ($key === 'income'): ?>
+  <?php if (in_array($key, ['income', 'sales'], true)): ?>
     <?= ui_select('method', 'Método', App\Domain\Cash\CashService::KINDS, $f['method'] ?? '', ['placeholder' => 'Todos']) ?>
-    <?= ui_select('user_id', 'Usuario', array_column($users, 'name', 'id'), $f['user_id'] ?? '', ['placeholder' => 'Todos']) ?>
+  <?php endif ?>
+  <?php if (in_array($key, ['income', 'sales', 'sales_products'], true)): ?>
+    <?= ui_select('user_id', $key === 'income' ? 'Usuario' : 'Vendió', array_column($users, 'name', 'id'), $f['user_id'] ?? '', ['placeholder' => 'Todos']) ?>
   <?php endif ?>
   <?php if ($key === 'members'): ?><?= ui_select('status', 'Estado', app()->config('labels.member_status'), $f['status'] ?? '', ['placeholder' => 'Todos']) ?><?php endif ?>
   <button class="btn btn-primary">Ver</button>

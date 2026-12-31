@@ -41,6 +41,14 @@ final class InboxController extends GymController
             'stamp' => $this->inbox()->stamp($org), 'enabled' => $this->service(IntegrationService::class)->enabled($org, 'whatsapp')]);
     }
 
+    public function destroy(Request $r, int $id): Response
+    {
+        $res = $this->inbox()->deleteChat(tenant()->id(), $id, app()->basePath);
+        app()->audit()->log('whatsapp.inbox_chat_deleted', 'whatsapp_chat', $id, null, ['wa_id' => $res['wa_id'], 'messages' => $res['messages']]);
+        flash('success', 'Conversación eliminada.');
+        return redirect('/app/inbox');
+    }
+
     /** Foto, documento, audio o video que mandó el cliente. Solo se muestran en línea los tipos seguros. */
     public function media(Request $r, int $id): Response
     {

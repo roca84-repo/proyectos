@@ -229,6 +229,24 @@ final class InboxService
         return ['file' => $root . $m['media_path'], 'mime' => $mime, 'name' => $m['media_name'] ?: ('whatsapp-' . $m['id'] . '.' . $ext)];
     }
 
+    /** Elimina una conversación con todos sus mensajes y los archivos guardados. Si la persona vuelve a escribir, se abre una nueva. */
+    public function deleteChat(int $orgId, int $chatId, string $basePath): array
+    {
+        $chat = $this->chat($orgId, $chatId) ?? throw new \DomainException('La conversación no existe.');
+        $root = $basePath . '/storage/app/private/';
+        foreach ($this->db->all('SELECT media_path FROM whatsapp_chat_messages WHERE organization_id = ? AND chat_id = ? AND media_path IS NOT NULL', [$orgId, $chatId]) as $m) {
+            if (!str_contains((string) $m['media_path'], '..') && is_file($root . $m['media_path'])) {
+                @unlink($root . $m['media_path']);
+            }
+        }
+        $n = (int) $this->db->value('SELECT COUNT(*) FROM whatsapp_chat_messages WHERE organization_id = ? AND chat_id = ?', [$orgId, $chatId]);
+        $this->db->transaction(function () use ($orgId, $chatId) {
+            $this->db->query('DELETE FROM whatsapp_chat_messages WHERE organization_id = ? AND chat_id = ?', [$orgId, $chatId]);
+            $this->db->query('DELETE FROM whatsapp_chats WHERE organization_id = ? AND id = ?', [$orgId, $chatId]);
+        });
+        return ['wa_id' => $chat['wa_id'], 'messages' => $n];
+    }
+
     /** Huella para saber si llegó algo nuevo sin recargar todo. */
     public function stamp(int $orgId): string
     {

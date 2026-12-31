@@ -51,11 +51,18 @@ $open = $current ? I::windowOpen($current['last_inbound_at']) : false;
         <p class="truncate font-semibold text-slate-900"><?= e($label($current)) ?></p>
         <p class="font-mono text-xs text-slate-500">+<?= e($current['wa_id']) ?><?php if ($current['contact_name'] && $current['member_name']): ?> · en WhatsApp: <?= e($current['contact_name']) ?><?php endif ?></p>
       </div>
+      <div class="flex flex-wrap items-center gap-2">
       <?php if ($current['member_id']): ?>
         <a class="btn btn-secondary btn-sm" href="<?= e(url('/app/members/' . (int) $current['member_id'])) ?>">Ver socio #<?= (int) $current['member_number'] ?></a>
       <?php else: ?>
         <span class="text-xs text-slate-500">No coincide con ningún socio registrado</span>
       <?php endif ?>
+      <?php if (can('communications.update')): ?>
+        <form method="post" action="<?= e(url('/app/inbox/' . (int) $current['id'] . '/delete')) ?>" data-confirm="¿Eliminar esta conversación con todos sus mensajes y archivos? No se puede deshacer. (En el WhatsApp de la persona no se borra nada.)">
+          <?= csrf_field() ?><button class="btn btn-secondary btn-sm text-red-700">Eliminar</button>
+        </form>
+      <?php endif ?>
+      </div>
     </header>
     <div class="flex-1 space-y-2 overflow-y-auto bg-slate-50 px-4 py-4" style="max-height:60vh">
       <?php foreach ($messages as $m): $in = $m['direction'] === 'in'; ?>
